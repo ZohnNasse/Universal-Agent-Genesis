@@ -90,13 +90,53 @@ class IndexRegenerationTest(unittest.TestCase):
 
 
 class TaskCodeSchemaTest(unittest.TestCase):
-    def test_pattern(self):
+    def profile(self, name):
         import re
-        pattern = re.compile(vault_tool.load_schema("taskcode.json")["pattern"])
+        return re.compile(vault_tool.load_schema("taskcode.json")["profiles"][name]["pattern"])
+
+    def test_default_profile(self):
+        pattern = self.profile("date")
+        for ok in ["T-20261221-a7Q", "P-20270101-ZZ9", "D-20261231-000"]:
+            self.assertRegex(ok, pattern)
+        for bad in ["T-2026122-a7Q", "T-20261321-a7Q", "T-20261221-a7", "TaSZ-XJN18", "t-20261221-a7Q"]:
+            self.assertNotRegex(bad, pattern)
+
+    def test_month_code_profile(self):
+        pattern = self.profile("month-code")
         for ok in ["TaSZ-XJN18", "PqRs-XAU20", "RwX4-XDE01", "T8Z7-XSE08"]:
             self.assertRegex(ok, pattern)
         for bad in ["RqZ-XDE09", "Abcdefgh", "TaSZ-XZZ18", "TaSZ-XJN32", "taSZ-XJN18"]:
             self.assertNotRegex(bad, pattern)
+
+
+class ProfileSelectionTest(unittest.TestCase):
+    def make_vault(self, tmp, config, code):
+        vault = Path(tmp) / "v"
+        (vault / "03_Resources").mkdir(parents=True)
+        (vault / "03_Resources" / "TaskCodes.md").write_text(
+            f"| Code | Content |\n| --- | --- |\n| {code} | 예시 |\n", encoding="utf-8")
+        if config is not None:
+            (vault / "genesis.config.json").write_text(config, encoding="utf-8")
+        return vault
+
+    def format_errors(self, vault):
+        return [f for f in vault_tool.lint(vault) if f.code in ("TASKCODE_FORMAT", "CONFIG")]
+
+    def test_default_profile_without_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.format_errors(self.make_vault(tmp, None, "T-20261221-a7Q")), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(len(self.format_errors(self.make_vault(tmp, None, "TaSZ-XJN18"))), 1)
+
+    def test_config_selects_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = self.make_vault(tmp, '{"taskcode_profile": "month-code"}', "TaSZ-XJN18")
+            self.assertEqual(self.format_errors(vault), [])
+
+    def test_unknown_profile_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = self.make_vault(tmp, '{"taskcode_profile": "nope"}', "T-20261221-a7Q")
+            self.assertEqual([f.code for f in self.format_errors(vault)], ["CONFIG"])
 
 
 if __name__ == "__main__":

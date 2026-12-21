@@ -26,6 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_DIR = REPO_ROOT / "schemas"
 
 VAULT_INDEX = "Vault-Index.md"
+VAULT_CONFIG = "genesis.config.json"
 GENERATED_MARKER = "<!-- generated: scripts/vault_tool.py index — 직접 수정 금지 -->"
 GAS_MARKER_PREFIX = "<!-- generated: scripts/gas/VaultTool.gs"
 
@@ -48,6 +49,18 @@ DAILY_FILE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 def load_schema(name: str) -> dict:
     with open(SCHEMA_DIR / name, encoding="utf-8") as f:
         return json.load(f)
+
+
+def taskcode_profile(vault: Path) -> tuple[str, dict, dict]:
+    """(프로필 이름, 프로필, 전체 스키마). 볼트의 genesis.config.json 이 기본 프로필을 덮어쓴다."""
+    schema = load_schema("taskcode.json")
+    name = schema["default_profile"]
+    cfg = vault / VAULT_CONFIG
+    if cfg.exists():
+        name = json.loads(cfg.read_text(encoding="utf-8")).get("taskcode_profile", name)
+    if name not in schema["profiles"]:
+        raise ValueError(f"{VAULT_CONFIG}의 taskcode_profile '{name}' 이(가) schemas/taskcode.json 에 없다.")
+    return name, schema["profiles"][name], schema
 
 
 def nfc(text: str) -> str:
@@ -254,9 +267,13 @@ def lint(vault: Path) -> list[Finding]:
             add("DAILY_PATH", "error", r, "경로는 Daily/YYYY/MM/YYYY-MM-DD 이어야 한다(요일·사본 금지).")
 
     # TaskCodes
-    tc = load_schema("taskcode.json")
-    code_re = re.compile(tc["pattern"])
-    search_re = re.compile(tc["search_pattern"])
+    try:
+        _, profile, tc = taskcode_profile(vault)
+    except ValueError as e:
+        add("CONFIG", "error", VAULT_CONFIG, str(e))
+        profile, tc = None, load_schema("taskcode.json")
+    code_re = re.compile(profile["pattern"]) if profile else None
+    search_re = re.compile(profile["search_pattern"]) if profile else None
     done_marker = tc["done_marker"]
     ledger_codes: dict[str, list[tuple[str, bool]]] = {}
     for key in ("open", "finished"):
@@ -265,13 +282,13 @@ def lint(vault: Path) -> list[Finding]:
             continue
         for code, done in parse_ledger(texts[path], done_marker):
             ledger_codes.setdefault(code, []).append((path, done))
-            if not code_re.match(code):
-                add("TASKCODE_FORMAT", "error", path, f"코드 형식 위반: {code} (예: {tc['example']})")
+            if code_re and not code_re.match(code):
+                add("TASKCODE_FORMAT", "error", path, f"코드 형식 위반: {code} (예: {profile['example']})")
     for code, places in ledger_codes.items():
         if len(places) > 1 and len({p for p, _ in places}) == 1:
             add("TASKCODE_DUP", "error", places[0][0], f"코드가 중복 발급됐다: {code}")
     open_path, fin_path = tc["ledgers"]["open"], tc["ledgers"]["finished"]
-    if open_path in texts:
+    if open_path in texts and search_re:
         known = set(ledger_codes)
         for r in daily_files:
             for code in sorted(set(search_re.findall(texts[r]))):
