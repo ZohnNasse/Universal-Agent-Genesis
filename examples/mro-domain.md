@@ -14,7 +14,36 @@
 | 개인 업무 | `P` | `#개인업무` |
 | 예정·마감 항목 | `D` | `#마감` |
 
-`schemas/taskcode.json`의 `pattern`은 타입 자리에 대문자 한 글자면 모두 받는다. 쓰는 타입을 좁히고 싶으면 `pattern`의 `[A-Z]`를 `[TRSIPD]`처럼 바꾼다.
+## TaskCode 형식: `month-code` 프로필
+
+이 예시 볼트는 기본 형식(`T-20261221-a7Q`) 대신 더 짧은 `month-code` 형식을 쓴다.
+
+- 형식: `[Type 1자][영숫자 3자]-X[월 코드 2자][일 2자리]`, 예: `TaSZ-XJN18` = 타입 `T` + 임의 `aSZ` + `-X` + 6월(`JN`) + 18일
+- 월 코드: `JA FE MR AP MY JN JL AU SE OC NO DE`
+- 연도가 없으므로 발급 전 `TaskCodes`와 `FinishedTasks` 전체에서 중복을 확인한다.
+- 볼트 루트의 `genesis.config.json`:
+
+```json
+{"taskcode_profile": "month-code"}
+```
+
+프로필의 `pattern`은 타입 자리에 대문자 한 글자면 모두 받는다. 쓰는 타입을 좁히고 싶으면 `schemas/taskcode.json`의 `month-code` 패턴에서 `[A-Z]`를 `[TRSIPD]`처럼 바꾼다.
+
+## TaskCodes 원장 열
+
+현장·부서와 요청자 중심으로 일하는 경우의 예시다. 린트는 첫 열의 코드만 읽으므로 열 이름은 자유롭게 바꿔도 된다.
+
+```markdown
+| Code | Content | Site/Dept | Requester | Notes |
+| :-: | :-: | :-: | :-: | :-: |
+| TaSZ-XJN18 | 예시 업무 | 예시 부서 | 예시 요청자 | #체크필요 |
+```
+
+## 에이전트 출력 규칙 예시 (온보딩 Step 1-2)
+
+- 문장 끝 콜론 금지
+- 추측 금지, 모르면 모른다고 답하기
+- 존댓말, 간결체
 
 ## 데일리 노트 고정 섹션 예시
 
