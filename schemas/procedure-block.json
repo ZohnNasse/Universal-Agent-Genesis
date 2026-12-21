@@ -1,0 +1,7 @@
+{
+  "$comment": "genesis.md 5.1 절차-학습 블록 규격. vault_tool.py lint가 이 파일을 읽는다.",
+  "file": "03_Resources/업무-규칙/절차-학습.md",
+  "block_heading_prefix": "## 트리거:",
+  "required_fields": ["동작", "조회처", "쿼리 조건", "목적지", "포맷"],
+  "field_line_format": "- {field}: {value}"
+}
