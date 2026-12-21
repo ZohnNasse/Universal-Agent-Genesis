@@ -24,8 +24,9 @@
 | --- | --- |
 | `README.md` | 프로젝트 개요, 아키텍처 다이어그램 및 퀵스타트 가이드 |
 | `genesis.md` | 에이전트가 읽고 실행할 범용 부트스트랩 및 상시 운영 지침서 정본 (v1.3) |
-| `scripts/vault_tool.py` | 로컬 볼트용 `index`(Vault-Index 생성)와 `lint`. Python 3 표준 라이브러리만 사용 |
-| `scripts/gas/VaultTool.gs` | 구글 드라이브 볼트용 인덱스 생성·린트·매일 트리거 (Google Apps Script) |
+| `scripts/vault_tool.py` | 로컬 볼트용 `detect`(폴더 구조 감지), `index`(Vault-Index 생성), `lint`. Python 3 표준 라이브러리만 사용 |
+| `scripts/gas/VaultTool.gs` | 구글 드라이브 볼트용 인덱스 생성·린트(로컬과 같은 항목)·매일 트리거 (Google Apps Script) |
+| `adapters/` | 플랫폼별 상시 로드 로더(프로젝트 지침, CLAUDE.md, Gem, 예약 작업, SKILL.md) |
 | `schemas/` | TaskCode(프로필 선택 가능), 절차-학습 블록의 기계 검사 규격 |
 | `proposals/` | 규칙 변경 제안함과 템플릿 |
 | `examples/` | 도메인별 업무 카테고리·태그 예시 |
@@ -47,7 +48,9 @@
      python3 scripts/vault_tool.py index "<볼트 경로>"
      python3 scripts/vault_tool.py lint  "<볼트 경로>"
      ```
-4. **에이전트 검증 (선택)** — 새 에이전트에 볼트를 맡기기 전에 `tests/scenarios.md`의 시나리오를 돌려 보고 지킨 비율로 맡길 범위를 정합니다.
+4. **기존 볼트에 엔진만 교체할 때** — 폴더 이름이 기본값과 달라도 그대로 둡니다. `python3 scripts/vault_tool.py detect "<볼트 경로>"`(드라이브는 `showLayout()`)로 감지 결과를 보고, 틀리면 볼트 루트의 `genesis.config.json`(드라이브는 스크립트 속성 `GENESIS_CONFIG`)으로 고정합니다.
+5. **상시 로드 연결** — 쓰는 플랫폼의 상시 지침 자리에 `adapters/`의 로더를 넣습니다. `genesis.md`만 볼트에 두면 새 세션이나 예약 작업이 읽지 않습니다.
+6. **에이전트 검증 (선택)** — 새 에이전트에 볼트를 맡기기 전에 `tests/scenarios.md`의 시나리오를 돌려 보고 지킨 비율로 맡길 범위를 정합니다.
 
 ## 4. 전체 아키텍처 흐름
 

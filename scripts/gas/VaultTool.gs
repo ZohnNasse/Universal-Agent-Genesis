@@ -8,23 +8,309 @@
  * 스크립트 속성
  *   SECOND_BRAIN_FOLDER_ID  (필수) 볼트 루트 폴더 ID
  *   VAULT_INDEX_DOC_ID      (선택) Vault-Index 문서 ID. 없으면 루트의 'Vault-Index' 문서를 찾는다.
+ *   GENESIS_CONFIG          (선택) genesis.config.json 과 같은 JSON 문자열.
+ *                           예: {"taskcode_profile":"month-code","dirs":{"inbox":"0-Inbox"},"daily_layout":"YYYY-MM"}
  *   REPORT_EMAIL            (선택) 보고서 받을 메일. 없으면 스크립트 실행 계정.
  *   TELEGRAM_BOT_TOKEN      (선택) 텔레그램으로도 보내려면 토큰과 채팅 ID를 함께 넣는다.
  *   TELEGRAM_CHAT_ID        (선택)
  *   DAILY_HOUR              (선택) 매일 실행 시각, 기본 6
  *
- * 검사 항목: DUP_NAME, TEMP_COPY, DAILY_PATH, INDEX_STALE.
- * 문서 본문이 필요한 나머지 항목은 드라이브를 로컬로 동기화한 뒤 scripts/vault_tool.py lint 로 검사한다.
+ * 로컬 scripts/vault_tool.py 와 같은 항목을 검사한다.
+ * 문서 본문을 읽는 항목은 실행 시간 한도(약 6분) 안에서만 검사하고, 다 못 읽으면 PARTIAL 경고를 남긴다.
+ * TaskCode 프로필은 schemas/taskcode.json 과 같은 값을 아래 TASKCODE_PROFILES 에 둔다. 스키마를 바꾸면 같이 바꾼다.
  */
 
 var GENERATED_MARKER = '<!-- generated: scripts/gas/VaultTool.gs buildVaultIndex — 직접 수정 금지 -->';
-var PARA_ORDER = ['00_Inbox', '01_Projects', '02_Areas', '03_Resources', '04_Archive', 'Daily'];
+var PY_MARKER_PREFIX = '<!-- generated: scripts/vault_tool.py';
+var FALLBACK_MARKER_PREFIX = '<!-- agent-fallback';
+var ROLES = ['inbox', 'projects', 'areas', 'resources', 'archive', 'daily'];
+var DEFAULT_DIRS = { inbox: '00_Inbox', projects: '01_Projects', areas: '02_Areas', resources: '03_Resources', archive: '04_Archive', daily: 'Daily' };
+var ROLE_WORDS = { inbox: 'inbox', projects: 'projects?', areas: 'areas?', resources: 'resources?', archive: 'archives?', daily: 'daily(\\s*notes?)?' };
 var SKIP_FOLDERS = { '.git': 1, '.obsidian': 1, '.trash': 1, '_agent-log': 1 };
+var CORE_STEMS = { 'README': 1, 'Routing-Table': 1, 'Vault-Index': 1, 'TaskCodes': 1, 'FinishedTasks': 1, '절차-학습': 1, '실패-회피-원장': 1, 'genesis': 1, 'index': 1, 'Dashboard': 1 };
 var TEMP_COPY_RE = /([-_ ](temp|tmp|new|backup|bak|old|copy)|사본|복사본|중복구버전)$/i;
+var FOLDER_INDEX_RE = /(-Index|인덱스)$/;
+var WIKILINK_RE = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g;
 var DAILY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+var TASKCODE_PROFILES = {
+  'date': {
+    example: 'T-20261221-a7Q',
+    pattern: /^[A-Z]-20[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])-[A-Za-z0-9]{3}$/,
+    search: /\b[A-Z]-[0-9]{6,8}-[A-Za-z0-9]{2,4}\b/g
+  },
+  'month-code': {
+    example: 'TaSZ-XJN18',
+    pattern: /^[A-Z][A-Za-z0-9]{3}-X(JA|FE|MR|AP|MY|JN|JL|AU|SE|OC|NO|DE)(0[1-9]|[12][0-9]|3[01])$/,
+    search: /\b[A-Z][A-Za-z0-9]{2,3}-X[A-Z]{2}[0-9]{2}\b/g
+  }
+};
+var DEFAULT_PROFILE = 'date';
+var LEDGERS = { open: '03_Resources/TaskCodes', finished: '03_Resources/FinishedTasks' };
+var PROCEDURE = { file: '03_Resources/업무-규칙/절차-학습', prefix: '## 트리거:', fields: ['동작', '조회처', '쿼리 조건', '목적지', '포맷'] };
+var DONE_MARKER = '✅';
+var BODY_TIME_BUDGET_MS = 300000;
 
-function props_() {
-  return PropertiesService.getScriptProperties();
+// ------------------------------------------------------------------ pure core (node 테스트 가능)
+
+function nfc_(s) { return String(s).normalize('NFC'); }
+function normalize_(stem) { return nfc_(stem).replace(/[\s\-_]+/g, '').toLowerCase(); }
+function stemOf_(path) { var p = path.split('/'); return p[p.length - 1]; }
+function parentOf_(path) { var p = path.split('/'); p.pop(); return p.join('/'); }
+
+/** 폴더 역할을 config > 자동 감지 > 기본값 순으로 정한다. dailyChildrenFn(이름) 은 [{name, isFolder}] 를 돌려준다. */
+function detectLayout_(topNames, dailyChildrenFn, config) {
+  config = config || {};
+  var dirs = {}, source = {};
+  ROLES.forEach(function (role) {
+    if (config.dirs && config.dirs[role]) { dirs[role] = config.dirs[role]; source[role] = 'config'; return; }
+    var re = new RegExp('^(\\d+[-_. ]*)?' + ROLE_WORDS[role] + '$', 'i');
+    var hits = topNames.filter(function (n) { return re.test(nfc_(n)); }).sort();
+    if (hits.length) { dirs[role] = nfc_(hits[0]); source[role] = 'detected'; }
+    else { dirs[role] = DEFAULT_DIRS[role]; source[role] = 'default'; }
+  });
+  var daily = 'YYYY/MM';
+  if (['YYYY/MM', 'YYYY-MM', 'flat'].indexOf(config.daily_layout) >= 0) {
+    daily = config.daily_layout; source.daily_layout = 'config';
+  } else {
+    var kids = dailyChildrenFn(dirs.daily) || [];
+    if (kids.some(function (k) { return k.isFolder && /^\d{4}$/.test(k.name); })) daily = 'YYYY/MM';
+    else if (kids.some(function (k) { return k.isFolder && /^\d{4}-\d{2}$/.test(k.name); })) daily = 'YYYY-MM';
+    else if (kids.some(function (k) { return !k.isFolder; })) daily = 'flat';
+    source.daily_layout = 'detected';
+  }
+  return { dirs: dirs, daily_layout: daily, source: source };
+}
+
+function dailyPathOk_(path, layout) {
+  var d = layout.dirs.daily;
+  if (path.indexOf(d + '/') !== 0) return false;
+  var parts = path.substring(d.length + 1).split('/');
+  var m = DAILY_RE.exec(parts[parts.length - 1]);
+  if (!m) return false;
+  var dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (dt.getUTCMonth() !== +m[2] - 1 || dt.getUTCDate() !== +m[3]) return false;
+  var folders = parts.slice(0, -1).join('/');
+  if (layout.daily_layout === 'YYYY/MM') return folders === m[1] + '/' + m[2];
+  if (layout.daily_layout === 'YYYY-MM') return folders === m[1] + '-' + m[2];
+  return folders === '';
+}
+
+function dailyRule_(layout) {
+  var d = layout.dirs.daily;
+  return { 'YYYY/MM': d + '/YYYY/MM/YYYY-MM-DD', 'YYYY-MM': d + '/YYYY-MM/YYYY-MM-DD', 'flat': d + '/YYYY-MM-DD' }[layout.daily_layout];
+}
+
+/** 스키마 기본 경로(03_Resources/...)를 실제 경로로 바꾼다. 없으면 이름이 같은 문서 하나를 찾는다. */
+function resolveDoc_(defaultPath, layout, paths, override) {
+  if (override) return paths.indexOf(override) >= 0 ? override : null;
+  var head = defaultPath.split('/')[0], tail = defaultPath.substring(head.length + 1);
+  for (var role in DEFAULT_DIRS) {
+    if (DEFAULT_DIRS[role] === head && paths.indexOf(layout.dirs[role] + '/' + tail) >= 0) return layout.dirs[role] + '/' + tail;
+  }
+  if (paths.indexOf(defaultPath) >= 0) return defaultPath;
+  var stem = stemOf_(defaultPath);
+  var hits = paths.filter(function (p) { return stemOf_(p) === stem; });
+  return hits.length === 1 ? hits[0] : null;
+}
+
+function parseLedger_(text) {
+  var rows = [];
+  text.split('\n').forEach(function (line) {
+    var s = line.trim();
+    if (s.charAt(0) !== '|') return;
+    var cell = s.replace(/^\|/, '').split('|')[0].replace(/[*\\]/g, '').trim();
+    if (!cell || /^[:\- ]+$/.test(cell) || cell.toLowerCase() === 'code') return;
+    var done = cell.indexOf(DONE_MARKER) === 0;
+    var code = cell.split(DONE_MARKER).join('').trim();
+    if (code) rows.push({ code: code, done: done });
+  });
+  return rows;
+}
+
+/** Vault-Index 본문. 같은 볼트에 대해 항상 같은 결과를 낸다. */
+function renderIndex_(paths, layout) {
+  var docs = paths.filter(function (p) { return p !== 'Vault-Index'; });
+  var groups = {};
+  docs.forEach(function (p) {
+    var top = p.indexOf('/') >= 0 ? p.split('/')[0] : 'Root';
+    (groups[top] = groups[top] || []).push(p);
+  });
+  var para = ROLES.map(function (r) { return layout.dirs[r]; });
+  var order = para.filter(function (g) { return groups[g]; });
+  Object.keys(groups).sort().forEach(function (g) {
+    if (order.indexOf(g) < 0 && g !== 'Root') order.push(g);
+  });
+  if (groups.Root) order.push('Root');
+
+  var lines = [GENERATED_MARKER, '# Vault Index', '',
+    '- 총 문서 수: ' + docs.length,
+    '- 이 문서는 스크립트가 만든다. 내용을 고치려면 해당 문서를 고치고 buildVaultIndex 를 다시 실행한다.', ''];
+  order.forEach(function (g) {
+    var list = groups[g].slice().sort();
+    lines.push('## ' + g + ' (' + list.length + ')', '');
+    if (g === layout.dirs.daily) {
+      var folders = {};
+      list.forEach(function (p) { (folders[parentOf_(p)] = folders[parentOf_(p)] || []).push(stemOf_(p)); });
+      Object.keys(folders).sort().reverse().forEach(function (k) {
+        var names = folders[k].sort();
+        lines.push('- ' + k + ' (' + names[0] + ' ~ ' + names[names.length - 1] + ', ' + names.length + '건)');
+      });
+    } else {
+      list.forEach(function (p) { lines.push('- [[' + p + ']]'); });
+    }
+    lines.push('');
+  });
+  return lines.join('\n').replace(/\s+$/, '') + '\n';
+}
+
+/**
+ * 린트 본체. paths: 확장자를 뺀 볼트 상대 경로 목록, texts: {path: 본문} (읽지 못한 문서는 빠짐),
+ * indexText: Vault-Index 본문 또는 null, config: genesis.config 객체, partial: 본문을 다 읽지 못했는지.
+ */
+function lintCore_(paths, texts, layout, indexText, config, partial) {
+  config = config || {};
+  var findings = [];
+  function add(code, level, path, msg) { findings.push({ code: code, level: level, path: path, message: msg }); }
+  var dailyDir = layout.dirs.daily;
+
+  var stems = {}, byNorm = {}, incoming = {};
+  paths.forEach(function (p) {
+    var s = stemOf_(p);
+    (stems[s] = stems[s] || []).push(p);
+    (byNorm[normalize_(s)] = byNorm[normalize_(s)] || []).push(p);
+    incoming[p] = 0;
+  });
+
+  Object.keys(byNorm).forEach(function (k) {
+    var ps = byNorm[k];
+    if (ps.length > 1) ps.forEach(function (p) {
+      add('DUP_NAME', 'error', p, '이름이 같은 문서가 있다: ' + ps.filter(function (q) { return q !== p; }).join(', '));
+    });
+  });
+  paths.forEach(function (p) {
+    if (TEMP_COPY_RE.test(stemOf_(p))) add('TEMP_COPY', 'warning', p, '임시 사본 이름이다. 정본에 합치고 지운다(사용자 승인 후).');
+  });
+
+  Object.keys(texts).forEach(function (p) {
+    var text = texts[p], m;
+    WIKILINK_RE.lastIndex = 0;
+    while ((m = WIKILINK_RE.exec(text)) !== null) {
+      var target = nfc_(m[1].trim()).replace(/\.md$/, '');
+      var hits = target.indexOf('/') >= 0 ? (paths.indexOf(target) >= 0 ? [target] : []) : (stems[target] || []);
+      if (!hits.length) add('BROKEN_LINK', 'error', p, '[[' + m[1].trim() + ']] 대상 문서가 없다.');
+      hits.forEach(function (h) { if (h !== p && p !== 'Vault-Index') incoming[h]++; });
+    }
+  });
+
+  Object.keys(texts).forEach(function (p) {
+    var stem = stemOf_(p);
+    if (!FOLDER_INDEX_RE.test(stem) || p.split('/').length < 3) return;
+    var prefix = parentOf_(p) + '/';
+    paths.forEach(function (o) {
+      if (o === p || o.indexOf(prefix) !== 0) return;
+      if (texts[p].indexOf(stemOf_(o)) >= 0) incoming[o]++;
+      else add('FOLDER_INDEX_MISSING', 'error', o, '폴더 인덱스 ' + p + ' 에 이 문서가 없다.');
+    });
+  });
+
+  if (!partial) {
+    Object.keys(incoming).forEach(function (p) {
+      var stem = stemOf_(p);
+      if (incoming[p] || p.indexOf(dailyDir + '/') === 0 || CORE_STEMS[stem] || FOLDER_INDEX_RE.test(stem) || p.indexOf('proposals/') === 0) return;
+      add('ORPHAN', 'warning', p, '어떤 위키링크나 인덱스도 이 문서를 가리키지 않는다.');
+    });
+  }
+
+  var dailyFiles = [];
+  paths.forEach(function (p) {
+    if (p.indexOf(dailyDir + '/') !== 0) return;
+    if (dailyPathOk_(p, layout)) dailyFiles.push(p);
+    else add('DAILY_PATH', 'error', p, '경로는 ' + dailyRule_(layout) + ' 이어야 한다(요일·사본 금지, 날짜와 폴더 일치).');
+  });
+
+  var profileName = config.taskcode_profile || DEFAULT_PROFILE;
+  var profile = TASKCODE_PROFILES[profileName];
+  if (!profile) add('CONFIG', 'error', 'GENESIS_CONFIG', "taskcode_profile '" + profileName + "' 이(가) 없다.");
+  var ledgerCfg = config.ledgers || {};
+  var openPath = resolveDoc_(LEDGERS.open, layout, paths, ledgerCfg.open);
+  var finPath = resolveDoc_(LEDGERS.finished, layout, paths, ledgerCfg.finished);
+  var ledger = {};
+  [openPath, finPath].forEach(function (lp) {
+    if (!lp || texts[lp] === undefined) return;
+    parseLedger_(texts[lp]).forEach(function (row) {
+      (ledger[row.code] = ledger[row.code] || []).push({ path: lp, done: row.done });
+      if (profile && !profile.pattern.test(row.code)) add('TASKCODE_FORMAT', 'error', lp, '코드 형식 위반: ' + row.code + ' (예: ' + profile.example + ')');
+    });
+  });
+  Object.keys(ledger).forEach(function (code) {
+    var pl = ledger[code];
+    var same = pl.every(function (x) { return x.path === pl[0].path; });
+    if (pl.length > 1 && same) add('TASKCODE_DUP', 'error', pl[0].path, '코드가 중복 발급됐다: ' + code);
+  });
+  if (profile && openPath && texts[openPath] !== undefined) {
+    dailyFiles.forEach(function (d) {
+      if (texts[d] === undefined) return;
+      var found = {};
+      (texts[d].match(profile.search) || []).forEach(function (c) { found[c] = 1; });
+      Object.keys(found).sort().forEach(function (c) {
+        if (!ledger[c]) add('TASKCODE_UNREGISTERED', 'error', d, '원장에 없는 코드: ' + c);
+      });
+    });
+    if (dailyFiles.length) {
+      var latest = dailyFiles.slice().sort(function (a, b) { return stemOf_(a) < stemOf_(b) ? -1 : 1; }).pop();
+      if (texts[latest] !== undefined) {
+        Object.keys(ledger).forEach(function (code) {
+          var isOpen = ledger[code].some(function (x) { return x.path === openPath && !x.done; });
+          var finished = ledger[code].some(function (x) { return x.path === finPath; });
+          if (isOpen && !finished && texts[latest].indexOf(code) < 0) add('ROLLOVER_MISSING', 'warning', latest, '원장의 미완료 코드가 최신 데일리 노트에 없다: ' + code);
+        });
+      }
+    }
+  }
+
+  var procPath = resolveDoc_(PROCEDURE.file, layout, paths, config.procedure_file);
+  if (procPath && texts[procPath] !== undefined) {
+    texts[procPath].split(/\n(?=## 트리거:)/).forEach(function (block) {
+      block = block.replace(/^\s+/, '');
+      if (block.indexOf(PROCEDURE.prefix) !== 0) return;
+      var title = block.split('\n')[0].substring(PROCEDURE.prefix.length).trim();
+      PROCEDURE.fields.forEach(function (f) {
+        var re = new RegExp('^\\s*-\\s*' + f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*:\\s*\\S', 'm');
+        if (!re.test(block)) add('PROCEDURE_FIELDS', 'error', procPath, "트리거 '" + title + "' 블록에 '" + f + "' 필드가 없다.");
+      });
+    });
+  }
+
+  if (indexText === null || indexText === undefined) {
+    add('INDEX_STALE', 'error', 'Vault-Index', 'Vault-Index 문서가 없다.');
+  } else {
+    var cur = indexText.trim();
+    if (cur.indexOf(PY_MARKER_PREFIX) === 0) {
+      // 로컬 vault_tool.py 가 관리하는 인덱스.
+    } else if (cur.indexOf(FALLBACK_MARKER_PREFIX) === 0) {
+      add('INDEX_FALLBACK', 'warning', 'Vault-Index', '스크립트 미설치 상태에서 에이전트가 쓴 인덱스다(6.1.1). buildVaultIndex 로 교체한다.');
+    } else if (cur.indexOf(GENERATED_MARKER) !== 0) {
+      add('INDEX_STALE', 'error', 'Vault-Index', '생성 머리말이 없다. 손으로 쓴 인덱스로 보인다.');
+    } else if (cur !== renderIndex_(paths, layout).trim()) {
+      add('INDEX_STALE', 'error', 'Vault-Index', '실제 파일 목록과 다르다.');
+    }
+  }
+
+  if (partial) add('PARTIAL', 'warning', '(전체)', '실행 시간 한도로 문서 본문을 다 읽지 못했다. 본문 항목 결과가 일부만 있다. ORPHAN 검사는 건너뛰었다.');
+
+  findings.sort(function (a, b) {
+    return (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1) || a.code.localeCompare(b.code) || a.path.localeCompare(b.path) || a.message.localeCompare(b.message);
+  });
+  return findings;
+}
+
+// ------------------------------------------------------------------ Drive 연결
+
+function props_() { return PropertiesService.getScriptProperties(); }
+
+function config_() {
+  var raw = props_().getProperty('GENESIS_CONFIG');
+  return raw ? JSON.parse(raw) : {};
 }
 
 function rootFolder_() {
@@ -33,33 +319,49 @@ function rootFolder_() {
   return DriveApp.getFolderById(id);
 }
 
-function stem_(name, mime) {
-  if (mime && mime.indexOf('application/vnd.google-apps') === 0) return name;
+function stemFromName_(name, mime) {
+  if (mime && mime.indexOf('application/vnd.google-apps') === 0) return nfc_(name).replace(/\.md$/, '');
   var i = name.lastIndexOf('.');
-  return i > 0 ? name.substring(0, i) : name;
+  return nfc_(i > 0 ? name.substring(0, i) : name);
 }
 
-function normalize_(stem) {
-  return stem.normalize('NFC').replace(/[\s\-_]+/g, '').toLowerCase();
-}
-
-/** 볼트의 모든 파일을 {path, stem, id, mime} 목록으로 모은다. */
+/** 볼트의 문서를 {path, id, mime} 목록으로 모은다. 구글 문서, 마크다운, 텍스트만 문서로 본다. env.* 는 읽지 않는다. */
 function collect_(folder, prefix, out) {
   var files = folder.getFiles();
   while (files.hasNext()) {
     var f = files.next();
     var mime = f.getMimeType();
-    var stem = stem_(f.getName(), mime);
-    out.push({ path: prefix ? prefix + '/' + stem : stem, stem: stem, id: f.getId(), mime: mime });
+    var isDoc = mime === MimeType.GOOGLE_DOCS || mime === 'text/markdown' || mime === 'text/plain' || /\.md$/i.test(f.getName());
+    if (!isDoc || /^env\./i.test(f.getName())) continue;
+    var stem = stemFromName_(f.getName(), mime);
+    out.push({ path: prefix ? prefix + '/' + stem : stem, id: f.getId(), mime: mime });
   }
   var subs = folder.getFolders();
   while (subs.hasNext()) {
     var sub = subs.next();
     var name = sub.getName();
     if (SKIP_FOLDERS[name] || name.charAt(0) === '.') continue;
-    collect_(sub, prefix ? prefix + '/' + name : name, out);
+    collect_(sub, prefix ? prefix + '/' + nfc_(name) : nfc_(name), out);
   }
   return out;
+}
+
+function layoutFor_(root) {
+  var top = [], it = root.getFolders();
+  while (it.hasNext()) top.push(it.next().getName());
+  return detectLayout_(top, function (dailyName) {
+    var kids = [], fs = root.getFoldersByName(dailyName);
+    if (!fs.hasNext()) return kids;
+    var d = fs.next(), sub = d.getFolders(), files = d.getFiles();
+    while (sub.hasNext()) kids.push({ name: sub.next().getName(), isFolder: true });
+    if (files.hasNext()) kids.push({ name: files.next().getName(), isFolder: false });
+    return kids;
+  }, config_());
+}
+
+function readText_(item) {
+  if (item.mime === MimeType.GOOGLE_DOCS) return DocumentApp.openById(item.id).getBody().getText();
+  return DriveApp.getFileById(item.id).getBlob().getDataAsString('UTF-8');
 }
 
 function findIndexDoc_(root) {
@@ -73,49 +375,11 @@ function findIndexDoc_(root) {
   return null;
 }
 
-/** Vault-Index 본문을 만든다. 같은 볼트에 대해 항상 같은 결과를 낸다. */
-function renderIndex_(items) {
-  var docs = items.filter(function (x) { return x.path !== 'Vault-Index'; });
-  var groups = {};
-  docs.forEach(function (x) {
-    var top = x.path.indexOf('/') >= 0 ? x.path.split('/')[0] : 'Root';
-    (groups[top] = groups[top] || []).push(x.path);
-  });
-  var order = PARA_ORDER.filter(function (g) { return groups[g]; });
-  Object.keys(groups).sort().forEach(function (g) {
-    if (order.indexOf(g) < 0 && g !== 'Root') order.push(g);
-  });
-  if (groups.Root) order.push('Root');
-
-  var lines = [GENERATED_MARKER, '# Vault Index', '',
-    '- 총 문서 수: ' + docs.length,
-    '- 이 문서는 스크립트가 만든다. 내용을 고치려면 해당 문서를 고치고 buildVaultIndex 를 다시 실행한다.', ''];
-  order.forEach(function (g) {
-    var list = groups[g].slice().sort();
-    lines.push('## ' + g + ' (' + list.length + ')', '');
-    if (g === 'Daily') {
-      var months = {};
-      list.forEach(function (p) {
-        var parts = p.split('/');
-        var key = parts.length >= 4 ? parts.slice(0, 3).join('/') : parts.slice(0, -1).join('/') || 'Daily';
-        (months[key] = months[key] || []).push(parts[parts.length - 1]);
-      });
-      Object.keys(months).sort().reverse().forEach(function (k) {
-        var names = months[k].sort();
-        lines.push('- ' + k + ' (' + names[0] + ' ~ ' + names[names.length - 1] + ', ' + names.length + '건)');
-      });
-    } else {
-      list.forEach(function (p) { lines.push('- [[' + p + ']]'); });
-    }
-    lines.push('');
-  });
-  return lines.join('\n').replace(/\s+$/, '') + '\n';
-}
-
 /** Vault-Index 문서를 다시 만든다. 바뀐 내용이 없으면 쓰지 않는다. */
 function buildVaultIndex() {
   var root = rootFolder_();
-  var text = renderIndex_(collect_(root, '', []));
+  var layout = layoutFor_(root);
+  var text = renderIndex_(collect_(root, '', []).map(function (x) { return x.path; }), layout);
   var doc = findIndexDoc_(root);
   if (!doc) {
     doc = DocumentApp.create('Vault-Index');
@@ -123,63 +387,39 @@ function buildVaultIndex() {
     props_().setProperty('VAULT_INDEX_DOC_ID', doc.getId());
   }
   var body = doc.getBody();
-  if (body.getText().trim() === text.trim()) return { changed: false, text: text };
+  if (body.getText().trim() === text.trim()) return { changed: false };
   body.setText(text);
   doc.saveAndClose();
-  return { changed: true, text: text };
+  return { changed: true };
 }
 
-/** 드라이브에서 할 수 있는 린트. 결과 목록을 돌려준다. */
 function lint_() {
+  var started = Date.now();
   var root = rootFolder_();
-  var items = collect_(root, '', []);
-  var findings = [];
-  function add(code, level, path, msg) { findings.push({ code: code, level: level, path: path, message: msg }); }
-
-  var byNorm = {};
-  items.forEach(function (x) { (byNorm[normalize_(x.stem)] = byNorm[normalize_(x.stem)] || []).push(x.path); });
-  Object.keys(byNorm).forEach(function (k) {
-    var paths = byNorm[k];
-    if (paths.length > 1) paths.forEach(function (p) {
-      add('DUP_NAME', 'error', p, '이름이 같은 문서가 있다: ' + paths.filter(function (q) { return q !== p; }).join(', '));
-    });
+  var layout = layoutFor_(root);
+  var items = collect_(root, '', []).filter(function (x) { return x.path !== 'Vault-Index'; });
+  var paths = items.map(function (x) { return x.path; });
+  var texts = {}, partial = false;
+  // 원장·절차·폴더 인덱스를 먼저 읽어, 시간이 모자라도 핵심 항목은 검사되게 한다.
+  var priority = function (x) { return /TaskCodes|FinishedTasks|절차-학습|-Index$|인덱스$/.test(x.path) ? 0 : 1; };
+  items.slice().sort(function (a, b) { return priority(a) - priority(b); }).forEach(function (x) {
+    if (partial) return;
+    if (Date.now() - started > BODY_TIME_BUDGET_MS) { partial = true; return; }
+    try { texts[x.path] = readText_(x); } catch (e) { /* 읽을 수 없는 문서는 건너뛴다 */ }
   });
-
-  items.forEach(function (x) {
-    if (TEMP_COPY_RE.test(x.stem)) add('TEMP_COPY', 'warning', x.path, '임시 사본 이름이다. 정본에 합치고 지운다(사용자 승인 후).');
-    if (x.path.indexOf('Daily/') === 0) {
-      var parts = x.path.split('/');
-      var m = DAILY_RE.exec(parts[parts.length - 1]);
-      var ok = parts.length === 4 && m && parts[1] === m[1] && parts[2] === m[2];
-      if (!ok) add('DAILY_PATH', 'error', x.path, '경로는 Daily/YYYY/MM/YYYY-MM-DD 이어야 한다(요일·사본 금지).');
-    }
-  });
-
   var doc = findIndexDoc_(root);
-  if (!doc) {
-    add('INDEX_STALE', 'error', 'Vault-Index', 'Vault-Index 문서가 없다.');
-  } else {
-    var current = doc.getBody().getText().trim();
-    if (current.indexOf(GENERATED_MARKER) !== 0) {
-      add('INDEX_STALE', 'error', 'Vault-Index', '생성 머리말이 없다. 손으로 쓴 인덱스로 보인다.');
-    } else if (current !== renderIndex_(items).trim()) {
-      add('INDEX_STALE', 'error', 'Vault-Index', '실제 파일 목록과 다르다.');
-    }
-  }
-  findings.sort(function (a, b) {
-    return (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1) || a.code.localeCompare(b.code) || a.path.localeCompare(b.path);
-  });
-  return findings;
+  var indexText = doc ? doc.getBody().getText() : null;
+  return lintCore_(paths, texts, layout, indexText, config_(), partial);
 }
 
 function formatReport_(findings, indexResult) {
   var errors = findings.filter(function (f) { return f.level === 'error'; }).length;
   var lines = ['[Vault 린트] 오류 ' + errors + '건, 경고 ' + (findings.length - errors) + '건'];
   if (indexResult) lines.push('Vault-Index: ' + (indexResult.changed ? '다시 만들었다' : '변경 없음'));
-  findings.slice(0, 50).forEach(function (f) {
+  findings.slice(0, 60).forEach(function (f) {
     lines.push((f.level === 'error' ? 'E ' : 'W ') + f.code + ' ' + f.path + ': ' + f.message);
   });
-  if (findings.length > 50) lines.push('... 외 ' + (findings.length - 50) + '건');
+  if (findings.length > 60) lines.push('... 외 ' + (findings.length - 60) + '건');
   return lines.join('\n');
 }
 
@@ -196,6 +436,13 @@ function notify_(text) {
       muteHttpExceptions: true
     });
   }
+}
+
+/** 감지한 폴더 구조를 로그로 보여 준다. 틀리면 GENESIS_CONFIG 로 고정한다. */
+function showLayout() {
+  var layout = layoutFor_(rootFolder_());
+  Logger.log(JSON.stringify(layout, null, 2));
+  return layout;
 }
 
 /** 린트만 실행하고 보고한다. */

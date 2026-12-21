@@ -42,7 +42,7 @@
 
 ### Step 2. PARA + Daily 볼트 디렉터리 자동 생성
 
-저장소 루트(기본 폴더명 `Second Brain`) 아래에 다음 폴더 트리를 생성한다(`FOLDER_CREATE`).
+저장소 루트(기본 폴더명 `Second Brain`) 아래에 다음 폴더 트리를 생성한다(`FOLDER_CREATE`). **이미 다른 이름의 폴더 구조를 쓰는 볼트**(예: `0-Inbox`, `3-Resources`, `Daily/YYYY-MM/`)라면 폴더를 새로 만들거나 이름을 바꾸지 않는다. 기존 이름을 그대로 쓰고 6.7의 볼트 설정으로 역할을 연결한다. 아래 이름은 기본값이다.
 
 - `00_Inbox/` — 외부 링크, 원시 자료(raw), 아이디어, 미분류 메모 임시 수집소
 - `01_Projects/` — 명확한 목표와 기한이 있는 단기 실행 프로젝트 폴더
@@ -115,7 +115,7 @@ v1.1에서 빠졌던 금기를 되살린다. 3.2-3 무삭제 보존, 5.3-1 중�
 
 ### 4.1 GTD 데일리 노트 표준 규격
 
-1. **단일 경로 원칙** — 파일 경로와 이름은 항상 `Daily/YYYY/MM/YYYY-MM-DD` 형식을 따르며, 파일명에 요일을 붙이거나 사본을 만들지 않는다.
+1. **단일 경로 원칙** — 파일 경로와 이름은 볼트가 정한 하나의 형식을 따른다. 기본은 `Daily/YYYY/MM/YYYY-MM-DD`이고, 기존 볼트는 6.7의 `daily_layout`(`YYYY/MM`, `YYYY-MM`, `flat`)으로 정한다. 날짜와 폴더가 맞아야 하며(11월 노트를 10월 폴더에 두지 않는다), 파일명에 요일을 붙이거나 사본을 만들지 않는다.
 2. **고유 TaskCode 체계** — 모든 개별 실행 항목에는 추적 가능한 고유 코드와 상태 태그를 부여한다.
    - **기본 형식:** `[Type 1자]-[YYYYMMDD]-[영숫자 3자]`. 예: `T-20261221-a7Q`. 연도까지 들어가 해가 바뀌어도 같은 코드가 다시 나오지 않는다(같은 날 중복은 발급 전 확인).
    - **다른 형식 쓰기:** 기존 볼트가 다른 코드 체계를 쓰고 있으면 `schemas/taskcode.json`의 `profiles`에서 고르거나 새 프로필을 추가하고, 볼트 루트의 `genesis.config.json`에 `{"taskcode_profile": "프로필 이름"}`을 적는다. 린트는 그 프로필로 검사한다. 예시 프로필은 `examples/`에 있다.
@@ -177,6 +177,16 @@ v1.1에서 빠졌던 금기를 되살린다. 3.2-3 무삭제 보존, 5.3-1 중�
 
 생성물의 첫 줄에는 `<!-- generated: ... 직접 수정 금지 -->` 머리말이 붙는다. 머리말이 없는 `Vault-Index`는 린트에서 오류로 잡힌다.
 
+#### 6.1.1 스크립트 미설치 폴백 모드
+
+채팅이나 클라우드 환경에서 아직 스크립트를 설치하지 않았다면 인덱스를 만들 주체가 없어 `Vault-Index`가 멈춘다. 그때만 에이전트가 제한적으로 대신한다.
+
+1. **조건:** `Vault-Index` 첫 줄에 `<!-- generated:` 머리말이 없을 때만 해당한다. 머리말이 있으면 스크립트가 설치된 것이므로 에이전트는 절대 쓰지 않는다.
+2. **머리말:** 첫 줄을 `<!-- agent-fallback: 스크립트 미설치, 미검증 -->`으로 둔다.
+3. **쓰는 방식:** 새 문서를 만들 때 해당 폴더 섹션에 한 줄을 덧붙이기만 한다. 기존 줄을 고치거나 지우지 않는다.
+4. **보고:** 인덱스를 건드린 답변에는 "스크립트 미검증"이라고 밝히고, 사용자에게 스크립트 설치(Step 4)를 한 번 권한다.
+5. **교체:** 스크립트가 처음 실행되면 폴백 인덱스를 통째로 덮어쓴다. 린트는 폴백 인덱스를 오류가 아니라 `INDEX_FALLBACK` 경고로 보고한다.
+
 ### 6.2 린트 항목
 
 `python3 scripts/vault_tool.py lint <볼트 경로>` 가 검사하는 항목이다. 오류가 하나라도 있으면 종료 코드 1을 돌려준다.
@@ -195,9 +205,11 @@ v1.1에서 빠졌던 금기를 되살린다. 3.2-3 무삭제 보존, 5.3-1 중�
 | `ROLLOVER_MISSING` | 원장의 미완료 코드가 최신 데일리 노트에 없음 (4.2-2) | 경고 |
 | `PROCEDURE_FIELDS` | `절차-학습`의 `## 트리거` 블록에 `schemas/procedure-block.json` 필수 필드 누락 (5.1) | 오류 |
 | `INDEX_STALE` | `Vault-Index`가 실제 파일 목록과 다르거나 생성 머리말이 없음 | 오류 |
-| `CONFIG` | `genesis.config.json`이 없는 TaskCode 프로필을 가리킴 (4.1-2) | 오류 |
+| `INDEX_FALLBACK` | 스크립트 미설치 상태에서 에이전트가 쓴 인덱스 (6.1.1) | 경고 |
+| `CONFIG` | 볼트 설정이 없는 TaskCode 프로필을 가리킴 (4.1-2, 6.7) | 오류 |
+| `PARTIAL` | (드라이브 전용) 실행 시간 한도로 문서 본문을 다 읽지 못함. 이때 `ORPHAN`은 건너뜀 | 경고 |
 
-구글 드라이브 볼트에서는 `VaultTool.gs`의 `runLint()`가 이 중 `DUP_NAME`, `TEMP_COPY`, `DAILY_PATH`, `INDEX_STALE`를 검사해 메일(또는 텔레그램)로 보고한다. 문서 본문을 읽어야 하는 나머지 항목은 드라이브를 로컬로 동기화한 뒤 `vault_tool.py`로 검사한다.
+구글 드라이브 볼트에서는 `VaultTool.gs`의 `runLint()`가 같은 항목을 검사해 메일(또는 텔레그램)로 보고한다. 두 스크립트의 결과가 같은지는 `tests/`의 동등성 테스트가 확인한다. Apps Script의 실행 시간 한도(약 6분) 안에 문서 본문을 다 읽지 못하면 원장·절차·폴더 인덱스를 먼저 검사하고 `PARTIAL` 경고를 남긴다.
 
 ### 6.3 쓰기 담당 (Single Writer)
 
@@ -221,6 +233,37 @@ v1.1에서 빠졌던 금기를 되살린다. 3.2-3 무삭제 보존, 5.3-1 중�
 
 - `tests/test_vault_tool.py` — 린트·인덱스 스크립트 자체의 단위 테스트 (`python3 -m unittest discover tests`).
 - `tests/scenarios.md` — 에이전트가 이 지침을 지키는지 비교하는 시나리오와 기대 행동. 새 모델이나 새 에이전트를 투입하기 전에 같은 시나리오로 돌려 보고, 지킨 비율로 맡길 범위를 정한다.
+
+### 6.6 상시 로드 어댑터 (`adapters/`)
+
+`genesis.md`를 볼트에 넣어 두기만 해서는 새 세션이나 예약 작업이 자동으로 읽지 않는다. 각 플랫폼의 상시 지침 자리에 짧은 로더를 넣어, 실행할 때마다 엔진을 연결한다. 로더는 "볼트 작업 전에 `genesis.md`와 `Routing-Table`을 읽는다"는 내용만 담고, 규칙 자체를 복사하지 않는다(정본이 갈라지지 않게).
+
+| 플랫폼 | 넣는 자리 | 로더 |
+| --- | --- | --- |
+| Claude (claude.ai 프로젝트) | 프로젝트 지침 | `adapters/claude-project.md` |
+| Claude Code | 볼트 루트의 `CLAUDE.md` | `adapters/CLAUDE.md` |
+| Gemini | Gem 지침, 예약 작업 프롬프트 | `adapters/gemini-gem.md` |
+| ChatGPT | 프로젝트 지침 또는 맞춤 지침 | `adapters/chatgpt-project.md` |
+| 예약 작업 공통 | 각 예약 작업 프롬프트 맨 앞 | `adapters/scheduled-task.md` |
+| 스킬을 지원하는 에이전트 | 스킬 폴더의 `SKILL.md` | `adapters/SKILL.md` |
+
+### 6.7 볼트 설정 (`genesis.config.json`)
+
+볼트 루트에 두는 선택 설정이다(구글 드라이브는 스크립트 속성 `GENESIS_CONFIG`에 같은 JSON). 없으면 기본값과 자동 감지를 쓴다.
+
+```json
+{
+  "taskcode_profile": "date",
+  "dirs": {"inbox": "0-Inbox", "resources": "3-Resources", "archive": "4-Archives", "daily": "Daily"},
+  "daily_layout": "YYYY-MM",
+  "ledgers": {"open": "3-Resources/TaskCodes.md", "finished": "3-Resources/FinishedTasks.md"},
+  "procedure_file": "3-Resources/업무-규칙/절차-학습.md"
+}
+```
+
+- **자동 감지:** 설정이 없으면 스크립트가 최상위 폴더 이름에서 역할을 찾는다(`00_Inbox`, `0-Inbox`, `Inbox`는 모두 inbox). `Daily` 아래가 연도 폴더면 `YYYY/MM`, `YYYY-MM` 폴더면 `YYYY-MM`, 파일이 바로 있으면 `flat`으로 본다. 원장과 `절차-학습`은 이름으로 찾는다.
+- **확인:** `python3 scripts/vault_tool.py detect <볼트>` 또는 GAS의 `showLayout()`으로 감지 결과를 보고, 틀리면 설정으로 고정한다.
+- **에이전트의 의무:** 에이전트도 문서 경로를 정할 때 이 설정을 따른다. 설정이 없으면 기존 볼트의 폴더 이름을 그대로 쓰고, 기본 이름의 새 폴더를 만들지 않는다.
 
 ## 7. 시드 지침서 최초 구동 프롬프트 (Quick-Start Trigger)
 
