@@ -1,3 +1,94 @@
+# 🌱 Universal Agent Genesis
+
+[English](#english) · [한국어](#korean)
+
+<a id="english"></a>
+
+**One Markdown seed. A persistent, user-owned second brain for compatible AI agents across cloud chats and local coding environments.**
+
+Genesis combines PARA, GTD and a feedback-driven LLM Wiki in a model-agnostic operating protocol. It is not a hosted memory service or a new model. It uses the storage you connect, with the read/write permissions you grant.
+
+## Choose your edition
+
+| Language | Seed | Documentation |
+| --- | --- | --- |
+| English | [en/genesis.md](en/genesis.md) | [English setup guide](en/README.md) |
+| 한국어 | [genesis.md](genesis.md) | [한국어 안내](#korean) |
+
+For a new vault, use one edition only. For an existing Korean vault, retain the Korean seed, schema and scripts; configure English as the response language if desired. There is no implicit migration of existing records.
+
+## 1. Design principles and features
+
+- **Model and platform agnostic.** Map six standard operations to available native tools in compatible cloud conversational agents (Gemini, Claude, ChatGPT, Grok) and local coding agents (Claude Code, Cursor, opencode, Goose).
+- **Minimal bootstrap.** Give the agent one seed file and answer three onboarding questions. It establishes a PARA folder structure and seven core system documents when the required storage permissions are available.
+- **Rule-first routing and anti-sycophancy.** Read the Routing-Table before acting. Check conflicting premises against existing evidence; do not silently overwrite records.
+- **Rules in documents, enforcement in code.** Deterministic scripts generate the Vault-Index and check format, duplicates, broken links and missing folder indexes. Changes to operating rules are proposed for human approval.
+- **Context engineering and long-running workflows.** Context Hub retrieves authoritative documents selectively and records practical annotations. Deep Agents uses checklists, file offloading, observation masking and generation-verification loops.
+- **Optional communication styles.** The English edition offers user-configurable tone and presentation without changing evidence, verification or approval requirements.
+
+## 2. Quick start
+
+1. Copy [en/genesis.md](en/genesis.md) into the root of your new English vault **as `genesis.md`**. Connect the chosen cloud storage or open the vault in your local agent.
+2. Ask your agent:
+
+   > Read genesis.md in my storage and inspect the vault. If absent, begin Phase 1 onboarding and bootstrap. If present, follow Routing-Table and brief me on today's Daily note.
+
+3. Install the appropriate [platform loader](en/adapters/README.md) so future sessions and scheduled tasks read the canonical seed.
+4. Use the matching English enforcement scripts from the repository root:
+
+   ```sh
+   python3 en/scripts/vault_tool.py detect "/path/to/vault"
+   python3 en/scripts/vault_tool.py index "/path/to/vault"
+   python3 en/scripts/vault_tool.py lint "/path/to/vault"
+   ```
+
+   For Google Drive, follow the [English setup guide](en/README.md) to configure Apps Script. The enforcement jobs do not call an LLM.
+5. Run the [agent conformance scenarios](en/tests/scenarios.md) on a disposable copy before granting more autonomy.
+
+The seed can bootstrap a new vault, but persistent loading and deterministic enforcement require the matching adapters and scripts. Tool availability and agent compliance vary by runtime.
+
+## 3. Architecture
+
+```text
+User prompt / scheduled task
+        |
+        v
+Canonical genesis.md
+        |
+        +-- New vault: onboarding -> PARA + core documents
+        |
+        +-- Existing vault: Routing-Table -> GTD / LLM Wiki
+                             |             / Context Hub
+                             +-- Procedure learning
+                             +-- Rule changes -> human approval
+
+Independent scheduled script (no LLM)
+        -> lint, report, regenerate Vault-Index
+```
+
+## 4. Repository layout and validation
+
+| Location | Purpose |
+| --- | --- |
+| [en/](en/README.md) | English seed, adapters, schemas, scripts, proposals, examples and tests |
+| [genesis.md](genesis.md) | Korean canonical seed (v1.3) |
+| [adapters/](adapters/README.md) | Korean edition platform loaders |
+| `scripts/` and `schemas/` | Korean edition deterministic enforcement |
+| [tests/scenarios.md](tests/scenarios.md) | Korean edition agent conformance scenarios |
+| [CHANGELOG.md](CHANGELOG.md) | Version history |
+
+The local Python and Node-based Apps Script logic tests passed 26/26 in each edition. The English normal fixture passed lint with zero errors and warnings. Live Google Drive authorization and real cloud-agent onboarding have not been independently verified.
+
+## 5. License
+
+MIT License, as declared in the original repository README. The English edition is a translation and adaptation, not a replacement for the Korean source.
+
+---
+
+<a id="korean"></a>
+
+# 한국어 원문
+
 # 🌱 Agent Genesis (`agent-genesis`)
 
 **단 하나의 마크다운 시드 파일(`genesis.md`) 투입만으로 어떤 LLM 환경에서든 자가 진화형 세컨드 브레인(PARA + GTD + Karpathy LLM Wiki)을 자동 구축하는 범용 에이전트 부트스트랩 프로토콜**
