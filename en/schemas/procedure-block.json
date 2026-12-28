@@ -1,0 +1,13 @@
+{
+  "$comment": "Genesis 5.1 English procedure block schema used by vault_tool.py lint.",
+  "file": "03_Resources/Work-Rules/Procedure-Learning.md",
+  "block_heading_prefix": "## Trigger:",
+  "required_fields": [
+    "Action",
+    "Sources",
+    "Query conditions",
+    "Destination",
+    "Format"
+  ],
+  "field_line_format": "- {field}: {value}"
+}

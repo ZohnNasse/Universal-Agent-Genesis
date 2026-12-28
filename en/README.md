@@ -1,0 +1,47 @@
+# 🌱 Universal Agent Genesis — English edition (v1.3)
+
+Genesis is a single Markdown seed for giving compatible agents a persistent, user-owned knowledge workspace across cloud conversational environments and local coding agents. It is not a hosted memory service or a new LLM. The agent needs permission to read and write the chosen storage.
+
+## What it provides
+
+- Platform-independent bootstrap: three onboarding questions, PARA folders, and seven core system documents.
+- Rule-first routing, evidence checks, anti-sycophancy and explicit approval boundaries.
+- GTD daily notes and TaskCode ledger synchronization.
+- Feedback-driven procedure learning, failure prevention, and a linked LLM Wiki.
+- Context Hub and Deep Agents: selective loading, annotations, checklists and verification.
+- Deterministic script-based index/lint checks, and human-approved rule changes.
+- Optional communication style presets in Step 1. These change presentation, never the agent's verification or authority.
+
+## Quick start
+
+1. For a **new English vault**, copy only this edition's `genesis.md` to the chosen root as `genesis.md`. Connect Google Drive or another supported read/write file service in cloud chat; or open the local vault in a coding agent. Never load both Korean and English seeds as separate operating authorities.
+2. Ask: "Read genesis.md in my storage and inspect the vault. If absent, begin Phase 1 onboarding and bootstrap. If present, follow Routing-Table and brief me on today's Daily note."
+3. Use the matching loader in [adapters/](adapters/README.md) for persistent sessions and schedule prompts. Merely placing the seed in storage does not guarantee that new sessions read it.
+4. For a local English vault, copy this edition's `scripts/` and `schemas/` to a tool location outside the vault (or run in place from this edition). Then run:
+
+   ```sh
+   python3 scripts/vault_tool.py detect "/path/to/vault"
+   python3 scripts/vault_tool.py index "/path/to/vault"
+   python3 scripts/vault_tool.py lint "/path/to/vault"
+   ```
+
+   For Drive, place this edition's `scripts/gas/VaultTool.gs` in Apps Script, set SECOND_BRAIN_FOLDER_ID and optional GENESIS_CONFIG, then installDailyTrigger(). Local/Drive tools do not call an LLM. In chat without scripts, use the explicitly unverified fallback (6.1.1).
+5. Preserve existing vault layout; use genesis.config.json to map folder roles. This edition uses English procedure file and field names and corresponding English enforcement scripts. For an existing Korean vault retain the Korean seed and original scripts, and configure English response style instead. This avoids implicit data migration. Do not mix the English and Korean schema/script sets.
+6. Run [conformance scenarios](tests/scenarios.md) on a disposable copy before broadening autonomy. Different agents have different tool access; no universal runtime compatibility or compliance guarantee is implied.
+
+## Architecture
+
+User prompt / scheduled trigger → canonical genesis.md → bootstrap or Routing-Table → GTD / procedure learning / Wiki / Context Hub.
+A separate scheduled script handles deterministic indexing and lint. Changes to canonical rules go through proposals and human approval.
+
+## Files
+
+- [genesis.md](genesis.md): English seed (source Korean v1.3 at repository root)
+- [adapters/](adapters/README.md): platform loaders
+- `schemas/`: matching procedure/TaskCode schema
+- `scripts/`: matching Python and Google Apps Script enforcement
+- [proposals/](proposals/README.md): proposal workflow
+- [examples/](examples/mro-domain.md): optional domain configuration
+- [tests/scenarios.md](tests/scenarios.md): agent acceptance tests
+
+The enforcement scripts retain the behavior and check IDs of v1.3, with English structural labels. User-facing diagnostic messages are localized; some source comments and compatibility aliases remain in Korean. The Korean canonical version and existing stored records are untouched. Repository README declares MIT licensing; this edition is a translation and adaptation, not a replacement for the Korean source.

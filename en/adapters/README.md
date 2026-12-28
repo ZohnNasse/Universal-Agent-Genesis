@@ -1,0 +1,12 @@
+# Always-loaded adapters
+
+Install one short loader in the platform's persistent instruction location so new sessions and scheduled jobs read the seed. Do not copy the engine rules into loaders: retain one canonical genesis.md in each vault. Replace `<vault>` with the correct root, and choose the designated writer role only for the coordinator. Other agents are append-only.
+
+| File | Place it here |
+|---|---|
+| claude-project.md | Claude project instructions |
+| CLAUDE.md | Vault root used by Claude Code |
+| gemini-gem.md | Gemini Gem and scheduled prompts |
+| chatgpt-project.md | ChatGPT project or custom instructions |
+| scheduled-task.md | Before each scheduled prompt |
+| SKILL.md | Skills folder of a compatible agent |

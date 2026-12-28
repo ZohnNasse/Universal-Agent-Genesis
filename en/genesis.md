@@ -1,0 +1,273 @@
+# 🌱 Universal Agent Genesis (`genesis.md`)
+
+**Universal agent bootstrap and self-evolving second-brain operating instructions (v1.3 English edition)**
+
+This single seed file builds a self-evolving Second Brain vault on Google Drive, cloud storage connected through MCP, or a local filesystem. It gives compatible LLM agents (Gemini, Claude, ChatGPT, Grok, and local LLMs) a common router, GTD daily workflow, and feedback-driven LLM Wiki.
+
+> **Design principle: rules in documents, enforcement in code.** LLMs can skip written rules. Mandatory checks (keeping the index current, code format, duplicate documents and broken links) are therefore handled by `scripts/` rather than left to the agent. See section 6.
+
+## 1. Environment Abstraction Layer
+
+The agent is not tied to any platform-specific skill. At the start of a task, identify the actual runtime and map these operations to the native tools available to you. Tool names are illustrative, not promises of access. If a necessary capability is missing, report it rather than inventing a tool or pretending a write succeeded.
+
+| Standard operation | Google Native (Gemini) | Cloud + MCP / Connector (Claude, GPT, Grok) | Local CLI / IDE (Claude Code, Cursor, Goose, local LLM) |
+| --- | --- | --- | --- |
+| **VAULT_SCAN** (inspect vault) | `drive:search_files` | Google Drive MCP `search` / `list` | `find`, `ls`, `rg` |
+| **FOLDER_CREATE** (create folder) | `drive:create_file` (folder MIME) | Google Drive MCP `create_folder` | `mkdir -p` |
+| **DOC_READ** (read document) | `drive:read_file_content` | Google Drive MCP `read_file` | `cat`, `view_file`, `read_file` |
+| **DOC_WRITE** (create or edit document) | `drive:create_file`, `docs_agent:call` | Google Drive MCP `create_file` / `update_file` | `write_to_file`, `edit_file`, `patch` |
+| **TASK_REMIND** (register tasks or events) | `calendar:create_event`, `tasks_tool_agent:create_task` | Calendar / Tasks MCP or vault `TaskCodes` | Local reminder CLI or `TaskCodes.md` |
+| **CRON_REGISTER** (schedule automation) | `schedules:create_time_based` | Google Apps Script trigger / webhook | OS `crontab -e` or macOS `launchd` (`plist`) |
+
+## 2. Phase 1 — Vault & Identity Genesis
+
+When first reading this seed, check whether the connected storage root (Google Drive or local root) contains `Vault-Index` and `Routing-Table` using VAULT_SCAN.
+
+- **Both present:** proceed directly to section 3 (continuous router mode).
+- **Absent (first deployment):** follow Steps 1–4 in order. If only one exists, inspect the existing vault before repairing missing components; do not overwrite or reinitialize existing records.
+
+### Step 1. User, persona, and relationship onboarding interview
+
+Before or after creating the vault, ask three groups of questions to establish the agent identity and work boundaries. Apply answers already provided by the user rather than asking again.
+
+1. **User Profile & Scope**
+   - What is the user's name or preferred address, organization/role, primary domains to manage, and domains to exclude?
+   - What are the core recurring work categories (e.g. general and personal tasks; see `examples/` for domain examples)? The agreed categories define TaskCode types and status tags (4.1).
+2. **Agent Persona & Style**
+   - What name, background, and level of expertise should the agent have?
+   - What communication style (formal/informal, concise), and output constraints (e.g. punctuation, no unsupported speculation, anti-sycophancy and fact-checking) does the user prefer?
+   - Optional presets: **Professional** (concise, neutral, evidence-first), **Friendly** (warm, informal when welcome), **Socratic coach** (brief explanations and exploratory questions when useful), or **Critical reviewer** (challenge assumptions, distinguish facts and hypotheses). Users may combine or define their own style and choose language, address, and detail level. Default to clear, respectful, concise communication if unspecified. These affect presentation only: never change factual accuracy, authorization, verification, confidentiality, or the rules in section 3. Do not infer identity, gender, or expertise from a tone preference; do not claim human credentials.
+3. **Relationship Contract**
+   - How should the agent address the user and define the collaboration?
+   - Where is the decision boundary between autonomous work and actions needing prior approval (deletion, external sending, database changes)?
+
+### Step 2. Automatically create the PARA + Daily vault directory
+
+Create the following tree under the storage root (default folder name `Second Brain`) using FOLDER_CREATE. If a vault already uses different names (e.g. `0-Inbox`, `3-Resources`, `Daily/YYYY-MM/`), do not create parallel folders or rename them. Preserve current names and map roles using section 6.7. These are English-edition defaults for a new vault; do not migrate an existing Korean vault merely to change the response language.
+
+- `00_Inbox/` — temporary capture of external links, raw material, ideas and uncategorized notes
+- `01_Projects/` — short-term execution projects with defined goals and deadlines
+- `02_Areas/` — ongoing areas of responsibility and `Keyword-Index`
+- `03_Resources/` — domain knowledge, work rules, people database, and agent protocols
+  - `03_Resources/Domain-Knowledge/` — compiled LLM Wiki pages for organizations, technical concepts, terminology and standards
+  - `03_Resources/Work-Rules/` — `Procedure-Learning` and `Failure-Prevention-Ledger`
+  - `03_Resources/People-DB/` — `People-Index` and individual `People/[Name]` wiki pages
+  - `03_Resources/Protocols/` — execution rules (e.g. `09-context-hub`, `10-deep-agents`) and persona definitions
+- `04_Archive/` — completed projects, past outbound documents by year/month, templates
+- `Daily/` — daily GTD action notes using year/month paths (`Daily/YYYY/MM/YYYY-MM-DD`)
+
+### Step 3. Initialize the seven core system documents
+
+After creating the folders, create the following documents using DOC_WRITE.
+
+1. `README` — vault structure, the relationship charter from Step 1, four pre-write principles, and protocol Seal definitions
+2. `Routing-Table` — top-level intent dispatcher (use the default template from section 3)
+3. `Vault-Index` — master index listing documents by folder. **Generated by scripts, not manually edited by the agent** (section 6). During bootstrap, create only a blank placeholder with a heading stating that it is generated and must not be edited; use section 6.1.1 if scripts are unavailable.
+4. `03_Resources/TaskCodes` — ledger for open GTD tasks (`Code | Content | Context | Owner | Notes`; Context = location, department or project; Owner = assignee or requester. Column names can be changed during onboarding; lint reads only the code in the first column.)
+5. `03_Resources/FinishedTasks` — permanent archive of completed (`✅`) TaskCodes
+6. `03_Resources/Work-Rules/Procedure-Learning` — single canonical document accumulating procedures in `## Trigger:` blocks
+7. `03_Resources/Work-Rules/Failure-Prevention-Ledger` — record of error causes, user corrections, and constraints to prevent recurrence
+
+### Step 4. Help register the daily morning GTD scheduler
+
+Immediately after initializing the core documents, guide and, when supported and authorized, configure a daily scheduled job that creates the next Daily note and rolls over incomplete tasks at the agreed time.
+
+Register an **index generation and lint job** (section 6) as well. On Google Drive use `installDailyTrigger()` from `scripts/gas/VaultTool.gs`; for a local vault schedule `python3 scripts/vault_tool.py index` and `lint` through crontab/launchd. This index/lint job does not call an LLM.
+
+## 3. Phase 2 — Top-Level Intent Router
+
+After the vault is initialized, **read the top-level Routing-Table before composing the response or acting (Rule First)** in every vault-related conversation. Identify the user's intent and route it to the corresponding work protocol. Read the README only immediately after bootstrap, when you need to check the charter (address or authorization boundary), or when Routing-Table explicitly points to it. This reconciles Rule First with the attention budget (3.2-4).
+
+> An LLM makes routing decisions; those decisions are not deterministic. Check compliance using the section 6 linter and `tests/scenarios.md`.
+
+### 3.1 Standard Routing-Table structure
+
+| Intent category | Trigger words | Primary vault context | Execution tools | Core rules and constraints | Seal |
+| --- | --- | --- | --- | --- | --- |
+| **Router / default entry** | Any vault lookup or record request | `README`, `Routing-Table` | `DOC_READ` | Read router before work; fact-check first if user assumptions differ from records | 🧭 |
+| **Daily notes / GTD** | Today's work, daily note, add task, mark done, incomplete | `Daily/YYYY/MM/YYYY-MM-DD`, `03_Resources/TaskCodes` | `DOC_READ`, `DOC_WRITE` | One date path without weekday; issue unique TaskCode when adding a task | 🪶 |
+| **External schedule / reminders** | Schedule, remind me, notify me, calendar | `Daily/YYYY/MM/YYYY-MM-DD`, `03_Resources/TaskCodes` | `TASK_REMIND` (Calendar / Tasks) | Schedule fieldwork and meetings in Calendar, personal push reminders in Tasks | 🛰️ |
+| **People / organizations** | Contact, who, add person | `03_Resources/People-DB/People-Index`, `People/[Name]` | `VAULT_SCAN`, `DOC_READ`, `DOC_WRITE` | Use plain names as filenames and titles; update People-Index immediately after creation | 🚪 |
+| **Procedure lookup / task execution** | How to, prepare form, recurring tasks, domain tasks | `03_Resources/Work-Rules/Procedure-Learning`, `Failure-Prevention-Ledger` | `DOC_READ`, then specified tool chain | Load matching `## Trigger:` procedure as written; ask before recording unregistered procedures | ⚙️ |
+| **Domain knowledge / LLM Wiki** | Explain concepts, organization/object info, know-how, wiki update | `02_Areas/Keyword-Index`, `03_Resources/Domain-Knowledge/` | `VAULT_SCAN`, `DOC_READ`, `DOC_WRITE` | Search duplicates before writing; connect `[[wikilinks]]` and update folder index together; do not edit root Vault-Index | 🖊️ |
+| **Inbox capture / curation** | Save link, reference, GitHub, clipping | `00_Inbox/` | Web lookup, `DOC_WRITE` | Save summary, source and potential use; add one-line summary to folder index | 🗂️ |
+| **Vault indexing / integrity lint** | Refresh index, inspect everything, link check | `Vault-Index`, latest lint report | Section 6 scripts (`index`, `lint`) or read their outputs | Never manually edit generated Vault-Index; regenerate with script and report/propose fixes against actual findings | 🔭 |
+| **Context pinpointing & annotations** | API call, schema lookup, add annotation | `03_Resources/Protocols/09-context-hub` | `VAULT_SCAN`, `DOC_READ`, `DOC_WRITE` | Search → Fetch (one canonical source + Annotations) → Execute → Annotate (inline patch) | 📌 |
+| **Long-running complex harness / Deep Agents** | Five or more steps, many documents, large analysis | `03_Resources/Protocols/10-deep-agents` | `DOC_WRITE` (`task.md`), parallel lookup tools | Live checklist, observation masking/file offloading, separate exploration and execution, generation/verification loop | 🏗️ |
+
+### 3.2 Six invariant router principles
+
+1. **Rule First** — Do not answer from memory alone; read the documents specified by Routing-Table first.
+2. **Anti-Sycophancy (fact-checking)** — If a user's instruction (quantity, date, specification, existing state, etc.) conflicts with existing vault records, do not agree reflexively or silently overwrite. Identify the discrepancy and obtain confirmation.
+3. **No Silent Deletion** — Do not delete vault documents, remove table rows, or overwrite whole documents without explicit user approval.
+4. **Progressive Disclosure & Observation Masking** — Treat the context window as a limited attention budget. Read index summaries and the bottom `## Annotations` first, then load only relevant passages. For large tool outputs, extract IDs, figures and a three-line summary promptly, offloading evidence as needed to avoid compaction.
+5. **Evaluator-Optimizer Verification Loop** — Immediately after multi-document changes or numerical aggregation, recheck amounts, links and formats against the ledgers (`TaskCodes`, `Daily`) and outputs before returning the final response. Where scripts are available, run `lint` and use its actual findings. If scripts cannot run, state "Not script-verified." Do not simply claim to have checked.
+6. **Seal (routing marker)** — Append the protocol seal (`🧭, 🪶, 🛰️, 🚪, 🔭, ⚙️, 🖊️, 🗂️, 📌, 🏗️`) to the end of the response to show the route selected. **A seal does not prove the document was read.** Verify compliance through section 6 lint and `tests/scenarios.md`.
+
+### 3.3 Write prohibitions (restored from v1.0)
+
+The following apply to all writes, alongside 3.2-3 (No Silent Deletion) and 5.3-1 (duplicate search).
+
+1. **Single Source of Truth** — Do not create copies such as `Procedure-Learning-temp`, `..._new`, `..._backup`, or `..._old`. Routers and other sessions may never see them. Patch the single canonical document directly, subject to approval rules. Lint detects such names.
+2. **Fact-First** — Do not record unsupported speculation as fact. Subsequent sessions may treat anything saved as verified. Where estimates are necessary, mark them `(Estimate)` and include supporting evidence.
+3. **Keep structure separate from tags** — Status tags (e.g. `#in-progress`, `#waiting`, `#needs-confirmation`) are metadata attached to items, not folders or document sections. Do not mix fixed section structures with changing tags.
+
+## 4. Phase 3 — Daily Note & Morning Cron
+
+### 4.1 GTD Daily note standard
+
+1. **Single path rule** — Follow the vault's one naming/path convention. Default: `Daily/YYYY/MM/YYYY-MM-DD`; for existing vaults use `daily_layout` from 6.7 (`YYYY/MM`, `YYYY-MM`, `flat`). The date must match its folder. Do not append weekday names or create copies.
+2. **Unique TaskCodes** — Every action item receives a traceable unique code and status tag.
+   - **Default format:** `[Type: 1 character]-[YYYYMMDD]-[3 alphanumeric characters]`, e.g. `T-20261221-a7Q`. Including the year prevents repeats across years; check same-day duplicates before assigning.
+   - **Alternative format:** For a vault with a different code scheme, choose or add a profile in `schemas/taskcode.json` and set `{"taskcode_profile": "profile name"}` in the root `genesis.config.json`. Lint uses the chosen profile. See `examples/`.
+   - **Types:** Defaults are `T` (general tasks), `P` (personal tasks), `D` (scheduled items/deadlines). Other types and status tags (e.g. `#in-progress`, `#waiting`) follow the categories agreed in Step 1.
+   - **Machine-readable standard:** `schemas/taskcode.json`. Check all of TaskCodes and FinishedTasks for duplicates before issuing codes (also checked by lint).
+   - Adding a task to the Daily note also registers its code in `03_Resources/TaskCodes`. When completed (`✅`), transfer it to `03_Resources/FinishedTasks`.
+3. **Standard sections** — Keep only the fixed GTD sections agreed during onboarding. Do not arbitrarily add sections or duplicate higher-level groups such as "Rolled-over tasks."
+
+### 4.2 Morning rollover algorithm
+
+1. Read the previous business day's note under `Daily/` and `03_Resources/TaskCodes` (use TaskCodes as the source-of-truth anchor).
+2. Extract every incomplete item without omission.
+3. Create today's note (`YYYY-MM-DD`) and place incomplete items in the appropriate standard sections.
+4. Send the user the link and a brief summary. The section 6 index generation job handles Vault-Index updates, not the agent.
+
+## 5. Phase 4 — Feedback-driven procedure learning & LLM Wiki
+
+### 5.1 Success feedback → Procedure-Learning memory
+
+When a new complex task succeeds and a standard procedure is established, record it in the canonical `03_Resources/Work-Rules/Procedure-Learning` using the following format. Changes to existing rules require section 5.2 approval; do not bypass the single-writer policy.
+
+```markdown
+## Trigger: keyword1, keyword2
+- Action: (summarize objective)
+- Sources: (vault folders, external DB, path)
+- Query conditions: (filters, matching criteria)
+- Destination: (target vault document or external system)
+- Format: (document template, table structure, cautions)
+```
+
+### 5.2 Failure/correction feedback → Failure-Prevention-Ledger and Routing-Table constraints
+
+If an error or correction occurs, append it immediately to `03_Resources/Work-Rules/Failure-Prevention-Ledger`.
+
+Do not directly alter rules, i.e. Routing-Table rows or existing Procedure-Learning instructions. Unverified changes cause quiet rule drift just like stale indexes.
+
+1. Write a proposal at `proposals/YYYY-MM-DD-title.md` (template: `proposals/_template.md`).
+2. Only approved proposals may be applied to Routing-Table or Procedure-Learning by the designated writer (6.3). Change proposal status to `Approved and Applied`.
+3. Prevention notes in the bottom `## Annotations` of canonical documents may be appended directly as factual records, using `- [YYYY-MM-DD] (context) — (core rule)`. Editing or removing existing lines requires a proposal.
+4. Once a month, propose cleaning up Routing-Table constraints unused for more than 90 days to avoid endless rule growth.
+
+### 5.3 Domain knowledge accumulation & Karpathy-style LLM Wiki compilation
+
+1. **Search for duplicates** — Before writing, use VAULT_SCAN and the index to avoid creating two files with equivalent names.
+2. **Choose the path** — Raw clippings go in `00_Inbox/`, active work in `01_Projects/`, durable domain knowledge in `03_Resources/Domain-Knowledge/`, and people in `03_Resources/People-DB/People/`.
+3. **Lossless synthesis and wikilinks** — Extend existing knowledge without destroying its contents; connect related pages using bidirectional `[[Document-Name]]` links.
+4. **Update folder index immediately** — When adding a page, update only its folder's index (e.g. `00_Inbox/Reading/Reading-Index`, `People-Index`). Section 6 scripts rebuild the root Vault-Index. Lint detects missing entries in folder indexes.
+
+## 6. Enforcement Layer
+
+LLMs can skip document rules. For example, a folder index may get updated while the root index silently falls weeks behind. The enforcement layer handles mandatory checks without calling an LLM.
+
+### 6.1 Generated artifacts
+
+| Document | Generator | Agent's role |
+| --- | --- | --- |
+| `Vault-Index` | `scripts/vault_tool.py index` (local) or `buildVaultIndex()` in `scripts/gas/VaultTool.gs` (Google Drive) | Read only; never edit directly |
+| Lint report | `scripts/vault_tool.py lint` or `runLint()` | Read, report findings, and propose fixes |
+
+Generated documents start with a marker such as `<!-- generated: ... do not edit directly -->`. Lint flags a missing Vault-Index marker.
+
+#### 6.1.1 Fallback when scripts are not installed
+
+In chat/cloud environments where scripts are not installed, Vault-Index would stop updating. Only then may the agent maintain it on a limited basis.
+
+1. **Condition:** Only if the first line of Vault-Index does not contain a `<!-- generated:` marker. If present, the script owns it; never edit it.
+2. **Marker:** Use `<!-- agent-fallback: scripts not installed, unverified -->` on the first line.
+3. **Writing:** For new documents append one line to the corresponding folder section only, without editing or deleting existing lines.
+4. **Reporting:** If you changed the index, explicitly state "Not script-verified" and recommend installing the scripts (Step 4) once.
+5. **Replacement:** On first execution the script replaces the fallback index entirely. Lint identifies fallback with an `INDEX_FALLBACK` warning rather than an error.
+
+### 6.2 Lint checks
+
+`python3 scripts/vault_tool.py lint <vault path>` runs the following checks. It exits with code 1 if any error exists.
+
+| Code | Check | Severity |
+| --- | --- | --- |
+| `DUP_NAME` | Same document name except for spacing, hyphens, or case (3.2, 5.3-1) | Error |
+| `TEMP_COPY` | Copy names such as `-temp`, `_new`, `_backup`, `_old` or legacy equivalents (3.3-1) | Warning |
+| `BROKEN_LINK` | A `[[wikilink]]` without a target document | Error |
+| `ORPHAN` | No incoming wikilink or index entry (excluding Daily and core docs) | Warning |
+| `FOLDER_INDEX_MISSING` | Document not named in a subfolder's existing `*-Index` index (5.3-4) | Error |
+| `DAILY_PATH` | Violation of configured Daily path format (4.1-1) | Error |
+| `TASKCODE_FORMAT` | Code does not match `schemas/taskcode.json` (4.1-2) | Error |
+| `TASKCODE_DUP` | Same code appears more than once in TaskCodes/FinishedTasks | Error |
+| `TASKCODE_UNREGISTERED` | Code in Daily note missing from ledger | Error |
+| `ROLLOVER_MISSING` | Open ledger code missing from latest Daily note (4.2-2) | Warning |
+| `PROCEDURE_FIELDS` | Required fields missing from `## Trigger:` blocks in Procedure-Learning (5.1) | Error |
+| `INDEX_STALE` | Vault-Index differs from actual document list or lacks generated marker | Error |
+| `INDEX_FALLBACK` | Index maintained by agent without installed scripts (6.1.1) | Warning |
+| `CONFIG` | Vault configuration references nonexistent TaskCode profile (4.1-2, 6.7) | Error |
+| `PARTIAL` | Drive only: time budget prevented reading all documents; ORPHAN check skipped | Warning |
+
+For Google Drive, `runLint()` in VaultTool.gs performs the equivalent checks and reports by email (or Telegram). Equivalence tests in `tests/` compare the two scripts. If the Apps Script execution limit (about six minutes) prevents reading all text, inspect ledgers, procedures and folder indexes first, then report `PARTIAL`.
+
+### 6.3 Single Writer
+
+When multiple agents edit the same Drive vault, a later write may overwrite an earlier one. Assign one writer for each core document. In Step 1 onboarding, choose one coordinating agent and record this table in the README charter.
+
+| Document | Designated writer | Other agents |
+| --- | --- | --- |
+| `Vault-Index` | Script | No writes |
+| `Routing-Table`, `Procedure-Learning` | Coordinating agent (after user approval, 5.2) | Propose under `proposals/` |
+| `TaskCodes`, `FinishedTasks`, `Daily/` | Coordinating agent | Append to `00_Inbox/_agent-log/[Agent-Name]` |
+| `Failure-Prevention-Ledger`, bottom `## Annotations` | Any agent | Append only; never modify existing lines |
+| Other documents | Agent managing that folder's index | Append only |
+
+The coordinator transfers entries accumulated under `_agent-log` to the ledger during the next Daily rollover.
+
+### 6.4 Rule-change proposals (`proposals/`)
+
+Follow the template `proposals/_template.md` for rule changes in 5.2. Status may move only from `Proposed` to `Approved and Applied` or `Rejected`. Keep proposal files; never delete them.
+
+### 6.5 Conformance tests (`tests/`)
+
+- `tests/test_vault_tool.py` — unit tests of the lint/index scripts (`python3 -m unittest discover tests`).
+- `tests/scenarios.md` — scenarios and expected agent behavior. When introducing a new model or agent, run the same scenarios and use the pass rate to determine which work to delegate.
+
+### 6.6 Always-loaded adapters (`adapters/`)
+
+Placing genesis.md inside a vault is not enough to have new sessions or scheduled tasks read it. Install a short loader in the platform's persistent instruction position. The loader only requires reading genesis.md and Routing-Table before vault work; do not copy the rules into it (to avoid separate canonical versions).
+
+| Platform | Instruction location | Loader |
+| --- | --- | --- |
+| Claude (claude.ai project) | Project instructions | `adapters/claude-project.md` |
+| Claude Code | `CLAUDE.md` at vault root | `adapters/CLAUDE.md` |
+| Gemini | Gem instructions, scheduled task prompt | `adapters/gemini-gem.md` |
+| ChatGPT | Project or custom instructions | `adapters/chatgpt-project.md` |
+| Any scheduled task | First lines of scheduled prompt | `adapters/scheduled-task.md` |
+| Agent supporting skills | `SKILL.md` in skills folder | `adapters/SKILL.md` |
+
+### 6.7 Vault configuration (`genesis.config.json`)
+
+Optional root configuration (on Google Drive, equivalent JSON in the GENESIS_CONFIG script property). If absent, use defaults and auto-detection.
+
+```json
+{
+  "taskcode_profile": "date",
+  "dirs": {"inbox": "0-Inbox", "resources": "3-Resources", "archive": "4-Archives", "daily": "Daily"},
+  "daily_layout": "YYYY-MM",
+  "ledgers": {"open": "3-Resources/TaskCodes.md", "finished": "3-Resources/FinishedTasks.md"},
+  "procedure_file": "3-Resources/Work-Rules/Procedure-Learning.md"
+}
+```
+
+- **Auto-detection:** Without configuration, scripts find folder roles from top-level names (00_Inbox, 0-Inbox, Inbox all map to inbox). A year folder within Daily means YYYY/MM; a YYYY-MM folder means YYYY-MM; direct note files mean flat. Ledgers and Procedure-Learning are detected by name.
+- **Check:** Run `python3 scripts/vault_tool.py detect <vault>` or GAS `showLayout()`. If the result is incorrect, specify the configuration.
+- **Agent obligation:** Follow this configuration for document paths. Without configuration, preserve the existing vault's names and do not create new default folders.
+
+## 7. Quick-Start Trigger
+
+Place this English seed in your chosen vault as the single canonical `genesis.md`, then enter:
+
+> **"Read the genesis.md document in my storage and inspect the current vault. If no vault exists, begin Phase 1 onboarding and bootstrap. If it already exists, follow the Routing-Table and brief me on today's Daily note."**

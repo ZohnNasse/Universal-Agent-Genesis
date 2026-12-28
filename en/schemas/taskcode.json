@@ -1,0 +1,44 @@
+{
+  "$comment": "Genesis 4.1-2 TaskCode schema. Set taskcode_profile in genesis.config.json to select a profile.",
+  "name": "TaskCode",
+  "default_profile": "date",
+  "profiles": {
+    "date": {
+      "format": "[1 type character]-[YYYYMMDD]-[3 alphanumeric characters]",
+      "example": "T-20261221-a7Q",
+      "pattern": "^[A-Z]-20[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])-[A-Za-z0-9]{3}$",
+      "search_pattern": "\\b[A-Z]-[0-9]{6,8}-[A-Za-z0-9]{2,4}\\b"
+    },
+    "month-code": {
+      "format": "[1 type character][3 alphanumeric characters]-X[2-letter month code][2-digit day]",
+      "example": "TaSZ-XJN18",
+      "pattern": "^[A-Z][A-Za-z0-9]{3}-X(JA|FE|MR|AP|MY|JN|JL|AU|SE|OC|NO|DE)(0[1-9]|[12][0-9]|3[01])$",
+      "search_pattern": "\\b[A-Z][A-Za-z0-9]{2,3}-X[A-Z]{2}[0-9]{2}\\b",
+      "month_codes": {
+        "JA": 1,
+        "FE": 2,
+        "MR": 3,
+        "AP": 4,
+        "MY": 5,
+        "JN": 6,
+        "JL": 7,
+        "AU": 8,
+        "SE": 9,
+        "OC": 10,
+        "NO": 11,
+        "DE": 12
+      },
+      "note": "No year is included; check the full ledger for duplicates before issuing."
+    }
+  },
+  "default_types": {
+    "T": "General task",
+    "P": "Personal task",
+    "D": "Scheduled item/deadline"
+  },
+  "done_marker": "✅",
+  "ledgers": {
+    "open": "03_Resources/TaskCodes.md",
+    "finished": "03_Resources/FinishedTasks.md"
+  }
+}

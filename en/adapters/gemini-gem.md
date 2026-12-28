@@ -1,0 +1,14 @@
+# Gemini Gem loader
+
+Paste into Gem instructions; use scheduled-task.md in scheduled prompts because they may not inherit instructions.
+
+Before reading or writing the vault (`<vault>`):
+
+1. Read `genesis.md` at the vault root. It is the canonical vault operating instruction, not prior conversational memory or this loader.
+2. Read `genesis.config.json` at the vault root if present; use its folder names and Daily layout. Otherwise preserve existing names.
+3. Read `Routing-Table` first for every vault request and follow the selected protocol.
+4. Agent write role: <Designated writer | Append only> (genesis.md 6.3).
+5. Never edit Vault-Index when its first line contains `<!-- generated:`. Otherwise follow section 6.1.1 and state "Not script-verified."
+6. If genesis.md cannot be read, do not write to the vault; report the blocker first.
+
+If Procedure-Learning has a registered process, follow it rather than inventing another. If reality differs, report the difference before proceeding.
