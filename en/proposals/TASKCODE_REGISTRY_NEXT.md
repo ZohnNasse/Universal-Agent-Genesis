@@ -54,3 +54,7 @@ This document does not change the released seed, scripts, or any operational vau
 ## Implementation update (2026-12-29)
 
 Core development preview implemented in scripts/task_registry.js (shared by GAS), local CLI and both vault tools. ActiveTasks and Search are subpaths of TaskRegistry. Tests and live checklist in tests/ and LIVE_TEST_TASK_REGISTRY.md. Released tag unchanged. Legacy mirrored completed rows are consolidated only when matching. Actual cloud usage remains unverified.
+
+## 1.0 launch gate update
+
+FP-1 is required product functionality (user opt-in activation), not a postponed extra. Validate live one-off/recurring native scheduler registration, LLM task detection, notification delivery and cancellation in supported environments before product 1.0.

@@ -51,6 +51,7 @@ Second Brain/
   01_Projects/
   02_Areas/
   03_Resources/
+    FollowUps/  # FP-1 core, initialize through authorized script after opt-in
     Persona-Profiles/  # PA-1 profiles selected after setup
     TaskRegistry/     # only registryInit/task init
     Domain-Knowledge/

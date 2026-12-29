@@ -233,7 +233,7 @@ def daily_rule(layout: Layout) -> str:
 def build_index(vault: Path, layout: Layout | None = None) -> str:
     """Vault-Index 본문을 만든다. 같은 볼트에 대해 항상 같은 결과를 낸다(타임스탬프 없음)."""
     layout = layout or vault_layout(vault)
-    docs = [d for d in iter_docs(vault) if rel(vault, d) != VAULT_INDEX and not rel(vault, d).startswith(layout.dirs["resources"] + "/TaskRegistry/")]
+    docs = [d for d in iter_docs(vault) if rel(vault, d) != VAULT_INDEX and not rel(vault, d).startswith(layout.dirs["resources"] + "/TaskRegistry/") and not rel(vault, d).startswith(layout.dirs["resources"] + "/FollowUps/")]
     groups: dict[str, list[str]] = {}
     for d in docs:
         r = rel(vault, d)
@@ -356,6 +356,26 @@ def lint(vault: Path, audit: dict | None = None) -> list[Finding]:
             add("STORAGE_PROFILE", "error", profile_path, "Profile is not valid SA-1 JSON")
     elif cfg.get("storage_profile_required") and profile_path not in rels:
         add("STORAGE_PROFILE", "error", profile_path, "Required storage profile is absent")
+    fp_prefix=layout.dirs["resources"]+"/FollowUps/"
+    fp_present=any(r.startswith(fp_prefix) for r in rels)
+    if profile_path in texts and fp_prefix+"Planner-Header.md" in texts:
+        try:
+            if json.loads(texts[profile_path]).get("writer",{}).get("id")!=json.loads(texts[fp_prefix+"Planner-Header.md"]).get("writer"):
+                add("FP_CONFIG","error",fp_prefix,"Follow-up writer differs from storage profile")
+        except (ValueError,TypeError,AttributeError):
+            pass
+
+    if fp_present and not cfg.get("followup_enabled"):
+        add("FP_CONFIG","error",fp_prefix,"Follow-up ledger exists but configuration disabled")
+    if cfg.get("followup_enabled") and scan_complete:
+        try:
+            result=subprocess.run(["node",str(REPO_ROOT/"scripts"/"followup_cli.js"),"check",str(vault),layout.dirs["resources"]],capture_output=True,text=True,timeout=240)
+            fp=json.loads(result.stdout)
+            if result.returncode==2 or "error" in fp:raise ValueError("Planner unreadable")
+            for issue in fp["issues"]:add(issue["code"],"error",fp_prefix,issue["message"])
+        except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+            add("READ_INCOMPLETE","warning",fp_prefix,"Follow-up validator unavailable")
+            if audit is not None:audit["incomplete"]=True
     registry_prefix = layout.dirs["resources"] + "/TaskRegistry/"
     if profile_path in texts and registry_prefix+"Registry-Header.md" in texts:
         try:
@@ -382,7 +402,7 @@ def lint(vault: Path, audit: dict | None = None) -> list[Finding]:
             add("READ_INCOMPLETE", "warning", registry_prefix, "Registry validator unavailable or incomplete (Node.js required)")
             if audit is not None:
                 audit["incomplete"] = True
-    by_rel = {r: p for r, p in by_rel.items() if not r.startswith(registry_prefix)}
+    by_rel = {r: p for r, p in by_rel.items() if not r.startswith(registry_prefix) and not r.startswith(fp_prefix)}
     rels = set(by_rel)
     texts = {r:t for r,t in texts.items() if r in rels}
     stems: dict[str, list[str]] = {}
@@ -626,7 +646,7 @@ def daily_job(vault: Path) -> int:
         state = {"version": VERSION, "status": "RUNNING", "started_at": utc_now(),
                  "last_complete_at": previous.get("last_complete_at"),
                  "last_complete_manifest": baseline, "index_status": "NOT_RUN",
-                 "required_task_ledgers": previous.get("required_task_ledgers", []), "registry_required": previous.get("registry_required", False)}
+                 "required_task_ledgers": previous.get("required_task_ledgers", []), "registry_required": previous.get("registry_required", False), "followup_required": previous.get("followup_required",False)}
         save_health(vault, state)
         audit = {}
         try:
@@ -648,6 +668,11 @@ def daily_job(vault: Path) -> int:
                 enabled=cfg.get("task_registry", {}).get("mode")=="permanent"
                 if enabled:
                     state["registry_required"]=True
+                if cfg.get("followup_enabled"):
+                    state["followup_required"]=True
+                if state["followup_required"] and not cfg.get("followup_enabled"):
+                    findings.append(Finding("FP_CONFIG","error","FollowUps","Previously enabled planner config absent"))
+
                 if state["registry_required"] and not enabled:
                     findings.append(Finding("TASK_CONFIG","error","TaskRegistry","Previously enabled permanent mode is missing"))
                 if not state["registry_required"]:
@@ -665,6 +690,9 @@ def daily_job(vault: Path) -> int:
             if not incomplete:
                 if state["registry_required"]:
                     prefix=vault_layout(vault).dirs["resources"]+"/TaskRegistry/"
+                    manifest={p:h for p,h in manifest.items() if not p.startswith(prefix)}
+                if state["followup_required"]:
+                    prefix=vault_layout(vault).dirs["resources"]+"/FollowUps/"
                     manifest={p:h for p,h in manifest.items() if not p.startswith(prefix)}
                 removed = sorted(set(baseline) - set(manifest))
                 changed = sorted(k for k in baseline.keys() & manifest.keys() if baseline[k] != manifest[k])
@@ -736,12 +764,22 @@ def main(argv: list[str] | None = None) -> int:
     p_task.add_argument("vault", type=Path)
     p_task.add_argument("operation", choices=("init","write","query","check","rebuild","migration-plan","migrate","rollover"))
     p_task.add_argument("request", nargs="?")
+    p_fp=sub.add_parser("followup",help="Follow-up planner control plane (Node.js required)")
+    p_fp.add_argument("vault",type=Path)
+    p_fp.add_argument("operation",choices=("init","write","query","check"))
+    p_fp.add_argument("request",nargs="?")
     args = ap.parse_args(argv)
 
     vault = args.vault.resolve()
     if not vault.is_dir():
         print(f"볼트 폴더가 없다: {vault}", file=sys.stderr)
         return 2
+    if args.cmd == "followup":
+        command=["node",str(REPO_ROOT/"scripts"/"followup_cli.js"),args.operation,str(vault),vault_layout(vault).dirs["resources"]]
+        if args.request is not None:command.append(args.request)
+        try:return subprocess.run(command).returncode
+        except OSError:
+            print("Node.js required for follow-up planner",file=sys.stderr);return 2
     if args.cmd == "task":
         command=["node",str(REPO_ROOT/"scripts"/"task_registry_cli.js"),args.operation,str(vault),vault_layout(vault).dirs["resources"]]
         if args.operation == "rollover":

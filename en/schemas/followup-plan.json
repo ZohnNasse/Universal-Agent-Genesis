@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FP-1 follow-up proposal",
+  "type": "object",
+  "required": [
+    "action",
+    "actor",
+    "operation_id",
+    "plan"
+  ],
+  "properties": {
+    "action": {
+      "const": "propose"
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "operation_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "plan": {
+      "type": "object",
+      "required": [
+        "purpose",
+        "source_ref",
+        "source_context",
+        "check_scope",
+        "alert_when",
+        "stop_when",
+        "permission",
+        "authorization_ref",
+        "trigger",
+        "notification"
+      ],
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "source_context": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "task_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "check_scope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "alert_when": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "stop_when": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "permission": {
+          "const": "READ_REPORT_ONLY"
+        },
+        "authorization_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "trigger": {
+          "type": "object",
+          "required": [
+            "kind",
+            "timezone",
+            "first_at",
+            "expires_at",
+            "max_runs"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "once",
+                "recurring",
+                "event"
+              ]
+            },
+            "timezone": {
+              "type": "string"
+            },
+            "first_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "expires_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "max_runs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 366
+            },
+            "interval_minutes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 15
+            },
+            "event_source": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "notification": {
+          "type": "object",
+          "required": [
+            "consent",
+            "status",
+            "timezone"
+          ],
+          "properties": {
+            "consent": {
+              "type": "boolean"
+            },
+            "status": {
+              "enum": [
+                "VERIFIED",
+                "DISABLED",
+                "UNVERIFIED",
+                "UNSUPPORTED"
+              ]
+            },
+            "channel": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "verification_evidence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "timezone": {
+              "type": "string"
+            },
+            "quiet_start": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "quiet_end": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

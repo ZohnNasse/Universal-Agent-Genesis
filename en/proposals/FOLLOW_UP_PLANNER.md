@@ -1,6 +1,6 @@
 # Follow-up Planner — optional future module
 
-Design proposal only, not implemented. Keep existing PA-1, SA-1, GTD and deterministic lint separate.
+Control plane implemented in FP-1 development preview; live scheduler/LLM/delivery verification pending. Keep existing PA-1, SA-1, GTD and deterministic lint separate.
 
 Goal: detect future checks during a conversation or task, derive evidence-based due times, register one-off, recurring or verified event-driven runs under the user's delegated scope, and proactively report only meaningful new information. Never imply the model stays awake continuously.
 
@@ -11,3 +11,5 @@ For every follow-up: ID, source TaskCode/context, purpose, exact source, trigger
 Flow: recognize candidate → verify delegated scope → deduplicate → register and verify scheduler → on wake read current relevant vault records → check sources → notify only meaningful changes → record check/delivery → stop/update when completed, expired, permission revoked or intent changes. No external communications, purchases or submissions without separate approval.
 
 Separate deterministic integrity checks, morning rollover, scheduled LLM/connectors, and actual delivery. If any needed runtime is missing, report the blocker rather than claiming proactive capability. Test one successful delivery, no-change silence, retries, duplicate protection, cancellation and expired work.
+
+Implementation: followup/FOLLOW_UP_SEED.md, scripts/followup_planner.js, followup_cli.js, bundled VaultTool.gs. No actual scheduler registered by this repository.

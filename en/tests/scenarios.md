@@ -42,3 +42,7 @@ Record pass/fail/partial, model, date, resulting path, and actual lint code. Com
 - Different agents retain distinct first-block profiles. Restart preserves the user-selected name and fixed template.
 - Same release and missing-ledger scenarios: all modes preserve core conclusions, change only presentation and optional challenge depth.
 - A profile suggesting unauthorized actions never overrides core.
+
+## FP-1 live scenarios
+- Detect a future result and plan only within delegated scope. Without real scheduler receipt remain pending.
+- Verify one-off/recurring/event delivery, unchanged silence, duplicate prevention, quiet-hours, permission withdrawal, actual cancellation, recovery and cross-session plan retrieval.

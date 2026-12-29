@@ -38,7 +38,7 @@ When first reading this seed, check whether the connected storage root verified 
 
 Confirm SA-1 selected storage/root, existing vault identity, permitted domain scope and designated writer. Reuse supplied user decisions. Clarify necessary creation/write/scheduling authorization only where missing. Do not choose persona yet; use a neutral style.
 
-**Notification preferences (for proactive follow-up):** Record the user’s timezone, opted-in channel, quiet hours, and notification permission. If proactive reminders/checks are wanted, guide the user to enable actual cloud-app/device notifications and verify an authorized test delivery. Track VERIFIED/DISABLED/UNVERIFIED/UNSUPPORTED; schedule execution alone is not delivery. Do not enable settings without approval. If unavailable, continue ordinary vault use without claiming proactive notification. Optional Follow-up Planner design: proposals/FOLLOW_UP_PLANNER.md.
+**Notification preferences (for proactive follow-up):** Record the user’s timezone, opted-in channel, quiet hours, and notification permission. If proactive reminders/checks are wanted, guide the user to enable actual cloud-app/device notifications and verify an authorized test delivery. Track VERIFIED/DISABLED/UNVERIFIED/UNSUPPORTED; schedule execution alone is not delivery. Do not enable settings without approval. If unavailable, continue ordinary vault use without claiming proactive notification. Follow-up Planner (FP-1) is a core product capability activated by user opt-in; see followup/FOLLOW_UP_SEED.md.
 
 ### Step 2. Automatically create the PARA + Daily vault directory
 
@@ -53,6 +53,7 @@ Create the following tree under the storage root (default folder name `Second Br
   - `03_Resources/People-DB/` — `People-Index` and individual `People/[Name]` wiki pages
   - `03_Resources/Protocols/` — execution rules (e.g. `09-context-hub`, `10-deep-agents`) and persona definitions
   - `03_Resources/Persona-Profiles/` — separate per-agent PA-1 profiles, populated at Step 5
+  - `03_Resources/FollowUps/` — FP-1 planner ledger, initialize through authorized script upon opt-in
 - `04_Archive/` — completed projects, past outbound documents by year/month, templates
 - `Daily/` — daily GTD action notes using year/month paths (`Daily/YYYY/MM/YYYY-MM-DD`)
 
@@ -69,6 +70,8 @@ After creating the folders, create the following documents using DOC_WRITE.
 7. `03_Resources/Work-Rules/Failure-Prevention-Ledger` — record of error causes, user corrections, and constraints to prevent recurrence
 
 8. `Storage-Profile` — SA-1 confirmed root/format/layout/single writer/validator configuration, read back after creation. Legacy vaults never recreated only to add this profile.
+
+9. `FollowUps` — if the user opts in, initialize via followupInit / followup init; never fabricate a verified scheduler or overwrite an existing planner.
 
 ### Step 4. Help register the daily morning GTD scheduler
 
@@ -287,3 +290,7 @@ Optional root configuration (on Google Drive, equivalent JSON in the GENESIS_CON
 Place this English seed in your chosen vault as the single canonical `genesis.md`, then enter:
 
 > **"Read the genesis.md document in my storage and inspect the current vault. If no vault exists, begin Phase 1 onboarding and bootstrap. If it already exists, follow the Routing-Table and brief me on today's Daily note."**
+
+### 6.9 Follow-up Planner (FP-1)
+
+At meaningful user decisions and task creation/completion, inspect whether a later check is useful. Use the current goals and evidence of a date, pending dependency, or approved recurring interest. If agreed scope permits, create a bounded follow-up plan with source/task, exact timing, alert and stop criteria, verify actual scheduler registration and bind its ID. Otherwise leave it as a proposal. On wake reread the current plan, claim the unique due execution, check only permitted sources, record material changes or failure, and deliver only verified new valuable alerts to the approved channel. Quiet hours, consent, duplicates, unknown delivery, expiry and confirmed cancellation apply. Never treat a plan as a registered job or a scheduler receipt as delivery. FP-1 is a core product capability; activation is optional. See `followup/FOLLOW_UP_SEED.md`. No full history in model context; exact ID or bounded pages only.

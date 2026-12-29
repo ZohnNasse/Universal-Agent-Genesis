@@ -1,0 +1,34 @@
+{
+  "action": "propose",
+  "actor": "controller",
+  "operation_id": "example-followup-001",
+  "plan": {
+    "purpose": "Check result announcement",
+    "source_ref": "EXAMPLE_ONLY: verified submission portal",
+    "source_context": "EXAMPLE_ONLY: user requested a result check",
+    "task_code": null,
+    "check_scope": "Read published result status only; do not contact anyone",
+    "alert_when": "New result verified from authoritative source",
+    "stop_when": "Result confirmed or expiration",
+    "permission": "READ_REPORT_ONLY",
+    "authorization_ref": "EXAMPLE_ONLY: actual user approval reference",
+    "trigger": {
+      "kind": "once",
+      "timezone": "Asia/Seoul",
+      "first_at": "2027-01-05T01:00:00Z",
+      "expires_at": "2027-01-06T15:00:00Z",
+      "max_runs": 1,
+      "interval_minutes": null,
+      "event_source": null
+    },
+    "notification": {
+      "consent": false,
+      "status": "UNVERIFIED",
+      "channel": null,
+      "verification_evidence": null,
+      "timezone": "Asia/Seoul",
+      "quiet_start": "23:00",
+      "quiet_end": "08:00"
+    }
+  }
+}

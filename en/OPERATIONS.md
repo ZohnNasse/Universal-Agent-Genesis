@@ -87,3 +87,5 @@ Synthetic local benchmark: 100,000 tasks / 120 months, 402 generated documents, 
 Completed tasks can be paged with query action=finished. TaskRegistry internals are excluded from the general Vault-Index and persisted general health manifest; their own audit and generated views cover these documents.
 
 Storage bootstrap: see adapters/STORAGE_SEED.md (SA-1). Save Storage-Profile JSON and enable storage_profile_required in runtime config. Verify actual roots/permissions/runner separately; profile syntax alone does not verify access.
+
+FP-1: see followup/FOLLOW_UP_SEED.md for actual scheduler receipts, native worker prompt, plan/claim/finish/delivery/cancellation interface. The control plane does not install or invoke provider LLM/search/notification services on its own. The event log is machine-read; paginate outward results. Current single event document may need partitioning for long/high-volume cloud use, which remains a live scale gate.

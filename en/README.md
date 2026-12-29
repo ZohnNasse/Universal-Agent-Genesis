@@ -52,3 +52,5 @@ The English enforcement scripts share the v1.4 health and validation behavior wh
 Storage adapter seed: [SA-1](adapters/STORAGE_SEED.md). Provider templates do not imply live connector verification.
 
 Persona templates: [PA-1](persona/PERSONA_SEED.md). Three-step onboarding: storage → files → persona; name chosen by user; six quick templates, sixteen total.
+
+Core proactive follow-up: [FP-1](followup/FOLLOW_UP_SEED.md), opt-in activation, native scheduler and delivery capability verification required.
