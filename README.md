@@ -1,6 +1,6 @@
 # 🌱 Universal Agent Genesis
 
-> **2026-12-30 FM-1 design update:** [File-first standalone cloud-agent seed](adapters/FILE_MODE_SEED.md). New test vaults only; existing managed code and published preview assets remain unchanged pending implementation and live validation.
+> **2026-12-30 FM-1 design update:** [File-first standalone cloud-agent seed](adapters/FILE_MODE_SEED.md). Authorized existing vaults also allow automatic self-enrollment in FM-1: union legacy and file rosters, preserve identifiers, do not migrate managed records. Published preview assets remain unchanged pending implementation and live validation.
 
 > **Development preview / 개발 프리뷰:** post-v1.4, source snapshot `38db999`. Permanent TaskCodes, agent identity, storage adapters, personas, follow-ups and long-task watchdogs. Live cloud verification is pending; the original v1.4 tag is unchanged.
 

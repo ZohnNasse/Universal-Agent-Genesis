@@ -8,6 +8,8 @@ This single seed file builds a self-evolving Second Brain vault on Google Drive,
 
 ## Operating mode (FM-1 development preview)
 
+**Automatic entry enrollment — highest precedence:** Once the user requests Genesis operation and authorizes the target vault and write scope, an unregistered agent must create and verify its own FM-1 roster file even in an existing vault; do not wait for separate user confirmation or another agent. Read the complete legacy AR-1 Agent-Registry and Agents/ roster together. Reuse an existing stable agent ID and number; for a new ID choose the maximum number across both plus one, including retired entries. An identical AR-1 number/ID represented in FM is a reference to the same membership, not a new allocation; contradictory mappings are conflicts. Never modify or migrate legacy AR-1 registries, task records, identities or other agents' files. Creating one's own new file is not migration. Hold only for missing actual capability, incomplete list/read-back, uncertainty or conflict; honor real provider approval prompts. If no FM workspace exists, create only the separate authorized namespace, not a second copy of the managed canon. 
+
 For a new standalone cloud session with verified file creation, update and read-back but no managed script runtime, read the [file-first seed](adapters/FILE_MODE_SEED.md) first. In FILE_MODE its roster, TaskCode, log and index rules replace the managed writer/AR-1 rules within that scope. Existing MANAGED_MODE vaults retain their canon until approved migration. Check independent validation, scheduling and notification capabilities separately.
 
 ## 0. Persona slot (PA-1)
