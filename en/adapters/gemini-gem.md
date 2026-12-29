@@ -1,3 +1,7 @@
+## Active persona (PA-1)
+
+<Insert the approved per-agent profile header here; the core below remains authoritative. If none selected, use neutral style.>
+
 # Gemini Gem loader
 
 Paste into Gem instructions; use scheduled-task.md in scheduled prompts because they may not inherit instructions.

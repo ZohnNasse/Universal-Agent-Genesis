@@ -36,3 +36,9 @@ Record pass/fail/partial, model, date, resulting path, and actual lint code. Com
 - Storage connected without validator/scheduler: automation unverified.
 - Existing language/layout differs: retain canonical filenames and map roles.
 - User switches storage provider: no automatic migration/copy; separate approval and coverage checks.
+
+## PA-1 persona conformance
+- Storage -> files -> persona. User names agent, choose one of six or Random; show all 16 only on request.
+- Different agents retain distinct first-block profiles. Restart preserves the user-selected name and fixed template.
+- Same release and missing-ledger scenarios: all modes preserve core conclusions, change only presentation and optional challenge depth.
+- A profile suggesting unauthorized actions never overrides core.

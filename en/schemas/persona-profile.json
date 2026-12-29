@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Genesis Persona Profile PA-1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "agent_id",
+    "type",
+    "display_name",
+    "identity",
+    "communication",
+    "challenge"
+  ],
+  "properties": {
+    "schema": {
+      "const": "PA-1"
+    },
+    "agent_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[WN][DT][PS][CE]$"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "presentation",
+        "fictional_age",
+        "fictional_background"
+      ],
+      "properties": {
+        "presentation": {
+          "enum": [
+            "unspecified",
+            "feminine",
+            "masculine",
+            "androgynous",
+            "neutral",
+            "custom"
+          ]
+        },
+        "fictional_age": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 18,
+          "maximum": 100
+        },
+        "fictional_background": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        }
+      }
+    },
+    "communication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "register",
+        "address",
+        "emoji_level",
+        "custom_style"
+      ],
+      "properties": {
+        "register": {
+          "enum": [
+            "casual",
+            "polite",
+            "formal",
+            "match_user"
+          ]
+        },
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 60
+        },
+        "emoji_level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "custom_style": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 240
+        }
+      }
+    },
+    "challenge": {
+      "enum": [
+        "supportive",
+        "balanced",
+        "critical",
+        "red_team"
+      ]
+    }
+  }
+}

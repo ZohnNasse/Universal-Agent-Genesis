@@ -1,3 +1,7 @@
+## Active persona (PA-1)
+
+<Insert the approved per-agent profile header here; the core below remains authoritative. If none selected, use neutral style.>
+
 # ChatGPT project/custom instruction loader
 
 Paste into project instructions. For a Google Drive vault enable its connector.

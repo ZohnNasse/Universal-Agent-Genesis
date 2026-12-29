@@ -54,6 +54,7 @@ Second Brain/
   01_Projects/
   02_Areas/
   03_Resources/
+    Persona-Profiles/  # PA-1 profiles selected after setup
     TaskRegistry/     # registryInit/task init으로만 생성
     도메인-지식/
     업무-규칙/

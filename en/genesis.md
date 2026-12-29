@@ -6,6 +6,10 @@ This single seed file builds a self-evolving Second Brain vault on Google Drive,
 
 > **Design principle: rules in documents, enforcement in code.** LLMs can skip written rules. Mandatory checks (keeping the index current, code format, duplicate documents and broken links) are therefore handled by `scripts/` rather than left to the agent. See section 6.
 
+## 0. Persona slot (PA-1)
+
+The active persona is the first block of each agent's personal instruction file, not a shared override. Read persona/PERSONA_SEED.md when selecting; retain only this agent's approved profile. Core rules govern truth, authorization, safety and evidence in all modes. If not selected yet, use a neutral voice.
+
 ## 1. Environment Abstraction Layer
 
 The agent is not tied to any platform-specific skill. At the start of a task, identify the actual runtime and map these operations to the native tools available to you. Tool names are illustrative, not promises of access. If a necessary capability is missing, report it rather than inventing a tool or pretending a write succeeded.
@@ -28,22 +32,11 @@ Storage selection is independent of the model. On first bootstrap or connector c
 When first reading this seed, check whether the connected storage root verified using SA-1 contains `Vault-Index` and `Routing-Table` using VAULT_SCAN.
 
 - **Both present:** check the independent validator and latest health record (6.8), then proceed to section 3. Do not recreate the vault or assume a schedule exists.
-- **Absent (first deployment):** follow Steps 1–4 in order. If only one exists, inspect the existing vault before repairing missing components; do not overwrite or reinitialize existing records.
+- **Absent (first deployment):** connect storage (Step 1), build files (Steps 2–4), then select persona (Step 5). If only one exists, inspect the existing vault before repairing missing components; do not overwrite or reinitialize existing records.
 
-### Step 1. User, persona, and relationship onboarding interview
+### Step 1. Connect and verify storage (onboarding phase 1)
 
-Before or after creating the vault, ask three groups of questions to establish the agent identity and work boundaries. Apply answers already provided by the user rather than asking again.
-
-1. **User Profile & Scope**
-   - What is the user's name or preferred address, organization/role, primary domains to manage, and domains to exclude?
-   - What are the core recurring work categories (e.g. general and personal tasks; see `examples/` for domain examples)? The agreed categories define TaskCode types and status tags (4.1).
-2. **Agent Persona & Style**
-   - What name, background, and level of expertise should the agent have?
-   - What communication style (formal/informal, concise), and output constraints (e.g. punctuation, no unsupported speculation, anti-sycophancy and fact-checking) does the user prefer?
-   - Optional presets: **Professional** (concise, neutral, evidence-first), **Friendly** (warm, informal when welcome), **Socratic coach** (brief explanations and exploratory questions when useful), or **Critical reviewer** (challenge assumptions, distinguish facts and hypotheses). Users may combine or define their own style and choose language, address, and detail level. Default to clear, respectful, concise communication if unspecified. These affect presentation only: never change factual accuracy, authorization, verification, confidentiality, or the rules in section 3. Do not infer identity, gender, or expertise from a tone preference; do not claim human credentials.
-3. **Relationship Contract**
-   - How should the agent address the user and define the collaboration?
-   - Where is the decision boundary between autonomous work and actions needing prior approval (deletion, external sending, database changes)?
+Confirm SA-1 selected storage/root, existing vault identity, permitted domain scope and designated writer. Reuse supplied user decisions. Clarify necessary creation/write/scheduling authorization only where missing. Do not choose persona yet; use a neutral style.
 
 ### Step 2. Automatically create the PARA + Daily vault directory
 
@@ -57,6 +50,7 @@ Create the following tree under the storage root (default folder name `Second Br
   - `03_Resources/Work-Rules/` — `Procedure-Learning` and `Failure-Prevention-Ledger`
   - `03_Resources/People-DB/` — `People-Index` and individual `People/[Name]` wiki pages
   - `03_Resources/Protocols/` — execution rules (e.g. `09-context-hub`, `10-deep-agents`) and persona definitions
+  - `03_Resources/Persona-Profiles/` — separate per-agent PA-1 profiles, populated at Step 5
 - `04_Archive/` — completed projects, past outbound documents by year/month, templates
 - `Daily/` — daily GTD action notes using year/month paths (`Daily/YYYY/MM/YYYY-MM-DD`)
 
@@ -64,7 +58,7 @@ Create the following tree under the storage root (default folder name `Second Br
 
 After creating the folders, create the following documents using DOC_WRITE.
 
-1. `README` — vault structure, the relationship charter from Step 1, four pre-write principles, and protocol Seal definitions
+1. `README` — vault structure, the scope/relationship charter (persona finalized at Step 5), four pre-write principles, and protocol Seal definitions
 2. `Routing-Table` — top-level intent dispatcher (use the default template from section 3)
 3. `Vault-Index` — master index listing documents by folder. **Generated by scripts, not manually edited by the agent** (section 6). During bootstrap, create only a blank placeholder with a heading stating that it is generated and must not be edited; use section 6.1.1 if scripts are unavailable.
 4. `03_Resources/TaskRegistry` — initialize through registryInit / task init, not raw DOC_WRITE. A migration is required if legacy ledgers exist.
@@ -79,6 +73,10 @@ After creating the folders, create the following documents using DOC_WRITE.
 Immediately after initializing the core documents, guide and, when supported and authorized, configure a daily scheduled job that creates the next Daily note and rolls over incomplete tasks at the agreed time.
 
 Register **one independent daily validator per vault** (6.8), separate from the morning GTD task, by default in the 03:00–03:59 local window. On Google Drive use `installDailyTrigger()` from `scripts/gas/VaultTool.gs`; for a local vault schedule `python3 scripts/vault_tool.py daily <vault>` through cron/launchd or Task Scheduler. Obtain permission before installing, verify the scheduler and perform a test run. No LLM is used. Do not duplicate existing jobs.
+
+### Step 5. Select the persona (onboarding phase 3)
+
+After storage and file setup, ask only for the user's chosen agent name and one of six template choices or Random. Show all 16 on request. Store approved PA-1 profile per agent and render it as the first block of its own instruction file. Optional user address and challenge settings can be adjusted later. No random names, no automatic re-roll, no core rule changes. Report actual verified setup vs unsupported operations.
 
 ## 3. Phase 2 — Top-Level Intent Router
 

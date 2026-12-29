@@ -1,3 +1,7 @@
+## Active persona (PA-1)
+
+<Insert the approved per-agent profile header here; the core below remains authoritative. If none selected, use neutral style.>
+
 # Second Brain Vault
 
 This folder is a vault managed by genesis.md.

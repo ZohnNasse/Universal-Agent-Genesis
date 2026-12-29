@@ -3,6 +3,11 @@ name: genesis-vault
 description: Load Genesis before reading or writing the user-owned Second Brain vault. It routes vault work through the canonical seed.
 ---
 
+## Active persona (PA-1)
+
+<Insert the approved per-agent profile header here; the core below remains authoritative. If none selected, use neutral style.>
+
+
 # genesis-vault
 
 Before reading or writing the vault (`<vault>`):

@@ -1,3 +1,7 @@
+## Active persona (PA-1)
+
+<Insert the approved per-agent profile header here; the core below remains authoritative. If none selected, use neutral style.>
+
 # Scheduled task prompt prefix
 
 Scheduled tasks may not inherit chat context or project instructions. Place the following paragraph before the original task prompt.
