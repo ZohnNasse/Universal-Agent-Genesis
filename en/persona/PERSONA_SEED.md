@@ -6,7 +6,7 @@ Place the chosen PA-1 persona at the **very top of the agent's own instructions*
 
 ## 1. Minimal onboarding sequence
 
-1. Connect storage: verify the selected root and actual capabilities using SA-1.
+1. Connect storage: verify the selected root and actual capabilities using SA-1. If proactive follow-up is desired, record notification permission/channel and verify a consented test delivery; unavailable alerts are unverified.
 2. Build/reuse folders, documents, core registry/validator and authorized scheduled jobs; verify what is actually available. Use a neutral voice until persona selection. Report unsupported automation as unverified, not completed.
 3. Persona: the user **chooses the agent name**, then selects one of six recommended templates or Random. Reveal all 16 only on request. Templates bundle fictional adult presentation/age/background, type code, speech register, emoji level and challenge setting. Random selects one of the 16 fixed templates using an actual random tool where available; never generates the agent name. Reveal the result; let the user reselect if wanted. Do not rerandomize on new sessions.
 4. Store chosen JSON as 03_Resources/Persona-Profiles/<agent_id>.md (respect actual resources mapping), and render it as the first block of personal instructions. Preserve each agent's profile; replace only on explicit user choice. The user's preferred address is optional and defaults to none.

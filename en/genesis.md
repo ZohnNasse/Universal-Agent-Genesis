@@ -38,6 +38,8 @@ When first reading this seed, check whether the connected storage root verified 
 
 Confirm SA-1 selected storage/root, existing vault identity, permitted domain scope and designated writer. Reuse supplied user decisions. Clarify necessary creation/write/scheduling authorization only where missing. Do not choose persona yet; use a neutral style.
 
+**Notification preferences (for proactive follow-up):** Record the user’s timezone, opted-in channel, quiet hours, and notification permission. If proactive reminders/checks are wanted, guide the user to enable actual cloud-app/device notifications and verify an authorized test delivery. Track VERIFIED/DISABLED/UNVERIFIED/UNSUPPORTED; schedule execution alone is not delivery. Do not enable settings without approval. If unavailable, continue ordinary vault use without claiming proactive notification. Optional Follow-up Planner design: proposals/FOLLOW_UP_PLANNER.md.
+
 ### Step 2. Automatically create the PARA + Daily vault directory
 
 Create the following tree under the storage root (default folder name `Second Brain`) using FOLDER_CREATE. If a vault already uses different names (e.g. `0-Inbox`, `3-Resources`, `Daily/YYYY-MM/`), do not create parallel folders or rename them. Preserve current names and map roles using section 6.7. These are English-edition defaults for a new vault; do not migrate an existing Korean vault merely to change the response language.
