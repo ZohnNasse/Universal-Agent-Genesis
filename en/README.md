@@ -58,3 +58,5 @@ Core proactive follow-up: [FP-1](followup/FOLLOW_UP_SEED.md), opt-in activation,
 ### AR-1 multi-agent identity
 
 Every new vault has an agent registry, including single-agent installations. New TaskCodes use a permanent member suffix, e.g. TABC-20261229-A01. See [setup](adapters/AGENT_REGISTRY_SEED.md).
+
+Long-task response watchdog: [LR-1](followup/LONG_TASK_WATCHDOG.md). Native scheduling, execution and delivery need live verification.

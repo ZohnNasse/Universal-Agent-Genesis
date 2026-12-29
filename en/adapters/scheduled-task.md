@@ -15,3 +15,5 @@ This task runs unattended in vault `<vault>`. Before starting, read the root `ge
 At session entry, resolve the same vault using Storage-Profile (if present); recheck this session’s actual capabilities. Load STORAGE_SEED.md for first bootstrap or connection changes only. Registry authority requires actual writer/script permissions.
 
 **AR-1:** Before creating agent-owned files or issuing TaskCodes, read the actual shared Agent-Registry, retrieve this agent’s registered A-number, and use the registered agent_id. Do not invent a number or write canonical documents outside the designated writer. [Rules](AGENT_REGISTRY_SEED.md).
+
+For LR-1 follow [long-task watchdog](../followup/LONG_TASK_WATCHDOG.md): verify completion or rearm; never assume the original worker is stopped.

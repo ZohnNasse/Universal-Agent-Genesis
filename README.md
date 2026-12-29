@@ -190,3 +190,5 @@ MIT License — 누구나 자유롭게 복제, 수정 및 자신의 세컨드 �
 ### AR-1 multi-agent identity
 
 신규 볼트는 단일 사용도 에이전트 명부 필수. TaskCode 예시 TABC-20261229-A01. [AR-1 설치·등록 규칙](adapters/AGENT_REGISTRY_SEED.md). English: [AR-1](en/adapters/AGENT_REGISTRY_SEED.md).
+
+장기 작업 응답 및 중단 감시: [LR-1](followup/LONG_TASK_WATCHDOG.md) · [English](en/followup/LONG_TASK_WATCHDOG.md). 실제 예약·실행·알림 검증 필요.

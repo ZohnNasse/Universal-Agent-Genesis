@@ -95,7 +95,8 @@
               "enum": [
                 "once",
                 "recurring",
-                "event"
+                "event",
+                "watchdog"
               ]
             },
             "timezone": {
@@ -119,7 +120,7 @@
                 "integer",
                 "null"
               ],
-              "minimum": 15
+              "minimum": 1
             },
             "event_source": {
               "type": [
@@ -176,8 +177,87 @@
               ]
             }
           }
+        },
+        "checkpoint_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "completion_criteria": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "trigger": {
+                "properties": {
+                  "kind": {
+                    "const": "watchdog"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "task_code",
+              "checkpoint_ref",
+              "completion_criteria"
+            ],
+            "properties": {
+              "task_code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "trigger": {
+                "required": [
+                  "interval_minutes"
+                ],
+                "properties": {
+                  "interval_minutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "trigger": {
+                "properties": {
+                  "kind": {
+                    "const": "recurring"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "trigger": {
+                "required": [
+                  "interval_minutes"
+                ],
+                "properties": {
+                  "interval_minutes": {
+                    "type": "integer",
+                    "minimum": 15,
+                    "maximum": 525600
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

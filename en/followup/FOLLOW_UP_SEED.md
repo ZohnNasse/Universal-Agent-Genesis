@@ -38,3 +38,5 @@ See schemas/followup-plan.json and examples/followup-plan.example.json. Replace 
 With synthetic data/sandbox vault, verify native one-off job registration/time/delivery, recurring no-change silence/new material alert, quiet-hours deferral, duplicate/cancel/expiry and real cancellation, permission withdrawal, cross-session reading, and event source if supported. Record provider capability gaps. Regression tests validate control-plane behavior, not real LLM detection or platform delivery.
 
 If the cloud platform has a verified native scheduler but cannot call the registry runner, a user-authorized guided-only schedule may be recorded as an unverified proposal (no deterministic claim, no verified FP-1 guarantee); use the same stable FP label and do not risk duplicate jobs. If the provider automatically sends on every run with no silence control, do not promise change-only alerts. Use an agreed report cadence or defer until actual conditional delivery is available.
+
+Accepted long tasks require [LR-1 response watchdog](LONG_TASK_WATCHDOG.md), a separate trigger kind for completion verification and one-shot rearming.

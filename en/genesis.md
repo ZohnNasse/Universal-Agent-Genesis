@@ -300,3 +300,7 @@ Place this English seed in your chosen vault as the single canonical `genesis.md
 ### 6.9 Follow-up Planner (FP-1)
 
 At meaningful user decisions and task creation/completion, inspect whether a later check is useful. Use the current goals and evidence of a date, pending dependency, or approved recurring interest. If agreed scope permits, create a bounded follow-up plan with source/task, exact timing, alert and stop criteria, verify actual scheduler registration and bind its ID. Otherwise leave it as a proposal. On wake reread the current plan, claim the unique due execution, check only permitted sources, record material changes or failure, and deliver only verified new valuable alerts to the approved channel. Quiet hours, consent, duplicates, unknown delivery, expiry and confirmed cancellation apply. Never treat a plan as a registered job or a scheduler receipt as delivery. FP-1 is a core product capability; activation is optional. See `followup/FOLLOW_UP_SEED.md`. No full history in model context; exact ID or bounded pages only.
+
+### 6.10 Long-task response watchdog (LR-1)
+
+For long/asynchronous work record TaskCode and checkpoint, register and verify a real one-shot response job before promising background continuation. Check actual completion evidence plus CLOSED/DONE; if incomplete create and verify the next response job. Recover abandoned jobs using an independent supervisor or verified recurring fallback; never duplicate workers. Explicitly disclose unsupported scheduling. See `followup/LONG_TASK_WATCHDOG.md`.

@@ -17,3 +17,5 @@
 세션 진입 시 Storage-Profile(존재 시)로 동일 볼트를 확인하고 이번 세션의 실제 권한을 확인한다. 최초 설치·연결 변경 시에만 STORAGE_SEED.md를 불러온다. 원장 쓰기는 실제 지정 writer/스크립트 권한이 필요하다.
 
 **AR-1:** 작성·TaskCode 발급 전 공용 Agent-Registry에서 자신에게 등록된 A번호와 agent_id를 확인한다. 임의 번호 발급 및 공용 정본 직접 수정 금지. [규칙](AGENT_REGISTRY_SEED.md).
+
+LR-1은 [장기 작업 감시](../followup/LONG_TASK_WATCHDOG.md)에 따라 완료를 확인하거나 다음 응답용 크론을 재등록한다. 기존 worker가 중단됐다고 추측하지 않는다.
