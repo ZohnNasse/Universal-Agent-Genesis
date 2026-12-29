@@ -1,5 +1,7 @@
 # 🌱 Universal Agent Genesis
 
+**Version: v1.3 (English and Korean editions)**
+
 [English](#english) · [한국어](#korean)
 
 <a id="english"></a>
