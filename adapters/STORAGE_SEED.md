@@ -125,3 +125,7 @@ Second Brain/
 ```
 
 세션 보고 예: root 확인 / LIST 완주 / READ 원문 확인 / CREATE_DOC 성공·동일 ID 재조회 / RUN_REGISTRY 미지원 / SCHEDULE 미검증 / 결과 DOC_WRITER(해당 폴더 한정). 이 에이전트는 TaskRegistry를 직접 쓰지 않는다.
+
+## AR-1
+
+명부 번호는 공용 Agent-Registry에서 확인하며 단일 에이전트도 등록한다. [AR-1](AGENT_REGISTRY_SEED.md) 참조. 페르소나 이름은 쓰기 권한이 아니다.

@@ -71,7 +71,9 @@ After creating the folders, create the following documents using DOC_WRITE.
 
 8. `Storage-Profile` — SA-1 confirmed root/format/layout/single writer/validator configuration, read back after creation. Legacy vaults never recreated only to add this profile.
 
-9. `FollowUps` — if the user opts in, initialize via followupInit / followup init; never fabricate a verified scheduler or overwrite an existing planner.
+9. `Agent-Registry` — initialize through the designated writer; retain permanent member numbers.
+
+10. `FollowUps` — if the user opts in, initialize via followupInit / followup init; never fabricate a verified scheduler or overwrite an existing planner.
 
 ### Step 4. Help register the daily morning GTD scheduler
 
@@ -82,6 +84,10 @@ Register **one independent daily validator per vault** (6.8), separate from the 
 ### Step 5. Select the persona (onboarding phase 3)
 
 After storage and file setup, ask only for the user's chosen agent name and one of six template choices or Random. Show all 16 on request. Store approved PA-1 profile per agent and render it as the first block of its own instruction file. Optional user address and challenge settings can be adjusted later. No random names, no automatic re-roll, no core rule changes. Report actual verified setup vs unsupported operations.
+
+### Step 6. Bind the registered agent (AR-1)
+
+Before any authored file or TaskCode, read the shared Agent-Registry and use the approved stable member number A01, A02, etc. New single-agent vaults also require enrollment. See adapters/AGENT_REGISTRY_SEED.md. Agent-owned file title: A01--YYYYMMDD-title; first line: `<!-- genesis-agent: A01 -->`. Preserve source files, shared canonical titles and historical IDs; submit unique proposals to the single writer. The filename mark is provenance, not authentication. Confirm membership on each new session and before issuance; no self-assigned number.
 
 ## 3. Phase 2 — Top-Level Intent Router
 
@@ -126,7 +132,7 @@ The following apply to all writes, alongside 3.2-3 (No Silent Deletion) and 5.3-
 ### 4.1 GTD daily notes (permanent registry mode)
 
 1. Keep the vault's configured daily layout; default Daily/YYYY/MM/YYYY-MM-DD. Date/path must agree; no weekday suffix or duplicate copies.
-2. **Permanent TaskCode:** new code format Type-YYYYMMDD-three alphanumeric characters, e.g. T-20261229-a7Q. The designated writer issues through the script after calendar-date and duplicate checks. Never change issuance date, delete or reuse codes. Append events in TaskRegistry/YYYY/YYYY-MM by original issuance date. Preserve legacy codes and map yearless identifiers using evidence.
+2. **Permanent TaskCode:** new code format four uppercase letters (type + three letters)-YYYYMMDD-agent number, e.g. TABC-20261229-A01. The designated writer issues through the script after calendar-date and duplicate checks. Never change issuance date, delete or reuse codes. Append events in TaskRegistry/YYYY/YYYY-MM by original issuance date. Preserve legacy codes and map yearless identifiers using evidence.
 3. **Two states only:** OPEN or CLOSED. Closure includes DONE, DISCARDED, REMOVED_FROM_WORK and BLOCKED; kind, reason, timestamp and actor required. Removing work from the active list never deletes its history. A closed task is terminal; issue a new linked task if necessary. Corrections append an event with reason and previous revision.
 4. At issue, record original title and 1–20 core keywords, maintain normalized explicit aliases and change history. Retrieve by exact code or generated keyword index, at most 10 results per page. Never inject all historical tasks/indexes/daily notes into the prompt.
 5. **Verified writes:** unique operation_id and current revision. Retries reuse the verified outcome. Without script access, submit a proposal to the authorized writer and mark as uncommitted/unverified; do not directly edit registry documents or fabricate a code. Registry-Header, Registry-Audit and Registry-Status are required. Missing, RUNNING, read failure or conflict blocks the operation.
@@ -231,9 +237,9 @@ When multiple agents edit the same Drive vault, a later write may overwrite an e
 | --- | --- | --- |
 | `Vault-Index` | Script | No writes |
 | `Routing-Table`, `Procedure-Learning` | Coordinating agent (after user approval, 5.2) | Propose under `proposals/` |
-| `TaskRegistry`, `Daily/` | Designated writer via script (no direct registry edit) | Append to `00_Inbox/_agent-log/[Agent-Name]` |
-| `Failure-Prevention-Ledger`, bottom `## Annotations` | Any agent | Append only; never modify existing lines |
-| Other documents | Agent managing that folder's index | Append only |
+| `TaskRegistry`, `Daily/`, `Agent-Registry` | Designated writer via script (no direct registry edit) | Create distinct A-numbered proposal files |
+| `Failure-Prevention-Ledger`, bottom `## Annotations` | Designated writer | Submit uniquely named attributed proposals; preserve existing lines |
+| Other shared documents | Designated writer | Submit uniquely named change proposals |
 
 The coordinator transfers entries accumulated under `_agent-log` to the ledger during the next Daily rollover.
 

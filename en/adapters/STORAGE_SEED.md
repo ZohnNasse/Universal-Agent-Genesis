@@ -109,3 +109,7 @@ Replace placeholders with actual verified values before saving. validator.kind i
 ```
 
 Session evidence example: root verified / complete LIST / full READ / CREATE_DOC read-back by same ID / RUN_REGISTRY unsupported / SCHEDULE unverified / DOC_WRITER within approved folder only. Never directly edit the task registry.
+
+## AR-1
+
+Before agent-authored files or TaskCode issuance register the agent in the shared root Agent-Registry. See [AR-1](AGENT_REGISTRY_SEED.md). Do not use a persona name as a writer credential.

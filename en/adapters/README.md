@@ -14,3 +14,5 @@ Install one short loader in the platform's persistent instruction location so ne
 For v1.4, use the same loader for native Gemini/Claude skills where supported. Native skill selection is conditional, and credentials, storage access and the scheduled validator must be configured separately. See the seed section 6.8.
 
 Storage bootstrap: [STORAGE_SEED.md](STORAGE_SEED.md) is provider-neutral and uses observed connector capabilities. Storage-Profile is the stable vault contract; no unsupported API or execution capability is implied.
+
+**AR-1:** Before creating agent-owned files or issuing TaskCodes, read the actual shared Agent-Registry, retrieve this agent’s registered A-number, and use the registered agent_id. Do not invent a number or write canonical documents outside the designated writer. [Rules](AGENT_REGISTRY_SEED.md).

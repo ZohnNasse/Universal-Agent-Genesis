@@ -186,3 +186,7 @@ MIT License — 누구나 자유롭게 복제, 수정 및 자신의 세컨드 �
 페르소나 템플릿 / Persona: [PA-1](persona/PERSONA_SEED.md) · [English](en/persona/PERSONA_SEED.md). 저장소 연결 → 파일 구성 → 사용자 이름 지정·페르소나 선택. 기본 6개, 전체 16개.
 
 핵심 선제 후속 작업 / Core Follow-up Planner: [FP-1](followup/FOLLOW_UP_SEED.md) · [English](en/followup/FOLLOW_UP_SEED.md). 실제 예약·알림 연결 검증 및 사용자 opt-in 필요.
+
+### AR-1 multi-agent identity
+
+신규 볼트는 단일 사용도 에이전트 명부 필수. TaskCode 예시 TABC-20261229-A01. [AR-1 설치·등록 규칙](adapters/AGENT_REGISTRY_SEED.md). English: [AR-1](en/adapters/AGENT_REGISTRY_SEED.md).

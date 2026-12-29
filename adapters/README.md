@@ -18,3 +18,5 @@
  v1.4에서는 지원되는 Gemini·Claude 스킬에도 이 로더를 사용한다. 스킬 호출은 조건부이며, 저장소 권한과 독립 검사 잡을 별도로 구성한다(6.8).
 
 저장소 부트스트랩: [STORAGE_SEED.md](STORAGE_SEED.md)는 공급자 독립 시드다. 실제 도구 기능으로 Storage-Profile 정본을 설정하며 미지원 API/실행 기능을 가정하지 않는다.
+
+**AR-1:** 작성·TaskCode 발급 전 공용 Agent-Registry에서 자신에게 등록된 A번호와 agent_id를 확인한다. 임의 번호 발급 및 공용 정본 직접 수정 금지. [규칙](AGENT_REGISTRY_SEED.md).

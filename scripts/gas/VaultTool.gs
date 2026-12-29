@@ -28,7 +28,7 @@ var ROLES = ['inbox', 'projects', 'areas', 'resources', 'archive', 'daily'];
 var DEFAULT_DIRS = { inbox: '00_Inbox', projects: '01_Projects', areas: '02_Areas', resources: '03_Resources', archive: '04_Archive', daily: 'Daily' };
 var ROLE_WORDS = { inbox: 'inbox', projects: 'projects?', areas: 'areas?', resources: 'resources?', archive: 'archives?', daily: 'daily(\\s*notes?)?' };
 var SKIP_FOLDERS = { '.git': 1, '.obsidian': 1, '.trash': 1, '_agent-log': 1 };
-var CORE_STEMS = { 'README': 1, 'Routing-Table': 1, 'Vault-Index': 1, 'TaskCodes': 1, 'FinishedTasks': 1, 'Storage-Profile': 1, '절차-학습': 1, '실패-회피-원장': 1, 'genesis': 1, 'index': 1, 'Dashboard': 1 };
+var CORE_STEMS = { 'README': 1, 'Routing-Table': 1, 'Vault-Index': 1, 'TaskCodes': 1, 'FinishedTasks': 1, 'Storage-Profile': 1, 'Agent-Registry': 1, '절차-학습': 1, '실패-회피-원장': 1, 'genesis': 1, 'index': 1, 'Dashboard': 1 };
 var TEMP_COPY_RE = /([-_ ](temp|tmp|new|backup|bak|old|copy)|사본|복사본|중복구버전)$/i;
 var FOLDER_INDEX_RE = /(-Index|인덱스)$/;
 var WIKILINK_RE = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g;
@@ -181,6 +181,11 @@ function lintCore_(paths, texts, layout, indexText, config, partial, unread, ind
     try{storageProfileIssues_(JSON.parse(texts['Storage-Profile']),layout.dirs,layout.daily_layout).forEach(function(msg){add('STORAGE_PROFILE','error','Storage-Profile',msg);});}
     catch(e){add('STORAGE_PROFILE','error','Storage-Profile','Profile is not valid SA-1 JSON');}
   }else if(config.storage_profile_required && paths.indexOf('Storage-Profile')<0&&!incomplete)add('STORAGE_PROFILE','error','Storage-Profile','Required storage profile is absent');
+  var agentRegistry=null,agentWriter=null;
+  try{if(texts['Storage-Profile']!==undefined)agentWriter=JSON.parse(texts['Storage-Profile']).writer.id;}catch(e){}
+  try{if(texts['Agent-Registry']!==undefined)agentRegistry=JSON.parse(texts['Agent-Registry']);}
+  catch(e){add('AGENT_REGISTRY','error','Agent-Registry','Invalid Agent-Registry JSON');}
+  if(!incomplete||agentRegistry)AgentRegistry.issues(agentRegistry,paths,texts,config.agent_registry_required,agentWriter).forEach(function(x){add(x.code,'error',x.path,x.message);});
   var followupPrefix=layout.dirs.resources+'/FollowUps/', followupFiles=Object.create(null);
   Object.keys(texts).forEach(function(p){if(p.indexOf(followupPrefix)===0)followupFiles[p.slice(followupPrefix.length)]=texts[p];});
   var followupPresent=paths.some(function(p){return p.indexOf(followupPrefix)===0;});
@@ -203,7 +208,7 @@ function lintCore_(paths, texts, layout, indexText, config, partial, unread, ind
   var registryState = null;
   if(registryPresent && !permanent)add('TASK_CONFIG','error',registryPrefix,'Registry present but permanent mode is not enabled');
   if(permanent && !incomplete){
-    var tr = TaskRegistry.check(registryFiles,digest_);
+    var tr = TaskRegistry.check(registryFiles,digest_,agentRegistry);
     tr.issues.forEach(function(x){add(x.code,'error',registryPrefix,x.message);});
     registryState=tr.state;
   }
@@ -314,7 +319,7 @@ function lintCore_(paths, texts, layout, indexText, config, partial, unread, ind
     var known=registryState.tasks;
     dailyFiles.forEach(function(d){
       if(texts[d]===undefined)return;
-      var found=(texts[d].match(/\b(?:[A-Z]-[0-9]{8}-[A-Za-z0-9]{3}|[A-Z][A-Za-z0-9]{3}-X[A-Z]{2}[0-9]{2})\b/g)||[]);
+      var found=(texts[d].match(/\b(?:[A-Z]{4}-[0-9]{8}-A(?:0[1-9]|[1-9][0-9]+)|[A-Z]-[0-9]{8}-[A-Za-z0-9]{3}|[A-Z][A-Za-z0-9]{3}-X[A-Z]{2}[0-9]{2})\b/g)||[]);
       Array.from(new Set(found)).forEach(function(c){if(!known[c])add('TASKCODE_UNREGISTERED','error',d,'Unregistered code: '+c);});
     });
     if(dailyFiles.length){
@@ -698,12 +703,68 @@ function installDailyTrigger() {
   } finally { lock.releaseLock(); }
 }
 
+// BEGIN GENERATED AGENT REGISTRY
+/* Genesis AR-1 agent membership and provenance. Shared by Node and GAS. */
+var AgentRegistry = (function(){
+  'use strict';
+  function need(x,m){if(!x)throw Error(m);}
+  function str(x,n){return typeof x==='string'&&x.trim().length>0&&x.length<=n&&!/[\r\n]/.test(x);}
+  function id(x){return typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(x);}
+  function slot(n){return 'A'+String(n).padStart(2,'0');}
+  function timestamp(x){return typeof x==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(x)&&!isNaN(Date.parse(x));}
+  function validate(p,writer){
+    need(p&&p.schema==='AR-1'&&str(p.writer,100)&&(!writer||p.writer===writer)&&Number.isSafeInteger(p.revision)&&p.revision>=0&&Array.isArray(p.agents),'Invalid Agent-Registry or writer mismatch');
+    var ids=new Set();
+    p.agents.forEach(function(a,i){
+      need(a&&a.number===slot(i+1)&&id(a.agent_id)&&!ids.has(a.agent_id.toLowerCase())&&str(a.display_name,60)&&str(a.platform,100)&&timestamp(a.registered_at)&&['ENROLLED','RETIRED'].includes(a.status),'Invalid, duplicated or missing agent number at '+slot(i+1));
+      ids.add(a.agent_id.toLowerCase());
+    });
+    return p;
+  }
+  function initial(writer){return validate({schema:'AR-1',writer:writer,revision:0,agents:[]});}
+  function find(p,number,agentId,active){
+    validate(p);var a=p.agents.find(function(x){return x.number===number;});
+    need(a&&(!agentId||a.agent_id===agentId)&&(!active||a.status==='ENROLLED'),'Unknown, retired or mismatched agent identity: '+number);
+    return a;
+  }
+  function mutate(p,r,now){
+    validate(p);need(r&&r.actor===p.writer&&r.approved===true,'Designated writer and registration approval required');
+    need(r.expected_revision===p.revision,'Stale agent registry revision');
+    var out=JSON.parse(JSON.stringify(p));
+    if(r.action==='register'){
+      need(id(r.agent_id)&&!out.agents.some(function(a){return a.agent_id.toLowerCase()===r.agent_id.toLowerCase();}),'Agent identity already registered or invalid');
+      out.agents.push({number:slot(out.agents.length+1),agent_id:r.agent_id,display_name:r.display_name,platform:r.platform,registered_at:now,status:'ENROLLED'});
+    }else{
+      var a=find(out,r.number,r.agent_id,true);
+      if(r.action==='retire')a.status='RETIRED';
+      else if(r.action==='rename')a.display_name=r.display_name;
+      else throw Error('Unknown agent operation');
+    }
+    out.revision++;return validate(out,p.writer);
+  }
+  function issues(p,paths,texts,required,writer){
+    var out=[];function add(path,message){out.push({code:'AGENT_REGISTRY',path:path,message:message});}
+    if(!p){if(required||paths.some(function(path){return /^A[0-9]+--/.test(path.split('/').pop())||String(texts[path]||'').startsWith('<!-- genesis-agent: ');}))add('Agent-Registry','Required agent registry is absent');return out;}
+    try{validate(p,writer);}catch(e){add('Agent-Registry',e.message);return out;}
+    paths.forEach(function(path){
+      var name=path.split('/').pop(),m=/^(A(?:0[1-9]|[1-9]\d+))--(.+)$/.exec(name);
+      var t=texts[path],h=typeof t==='string'?/^<!-- genesis-agent: (A(?:0[1-9]|[1-9]\d+)) -->\r?\n/.exec(t):null;
+      if(/^A[0-9]+--/.test(name)&&!m||typeof t==='string'&&t.startsWith('<!-- genesis-agent: ')&&!h){add(path,'Invalid agent number or provenance header');return;}
+      if(m||h){try{var a=find(p,(m||h)[1],null,false);if(!m||!h||m[1]!==h[1])add(path,'Filename and first-line agent number must match');}catch(e){add(path,e.message);}}
+    });
+    return out;
+  }
+  return {validate:validate,initial:initial,find:find,mutate:mutate,issues:issues};
+})();
+if(typeof module!=='undefined'&&module.exports)module.exports=AgentRegistry;
+// END GENERATED AGENT REGISTRY
 // BEGIN GENERATED SHARED CORE
 /* Genesis permanent TaskCode registry. Pure JS shared by local node and Apps Script.
  * Storage paths omit .md (Drive document titles); all writes require a single writer.
  */
 var TaskRegistry = (function () {
   'use strict';
+  var AR=typeof AgentRegistry!=='undefined'?AgentRegistry:require('./agent_registry.js');
   var V=1, PAGE=10, CHUNK=500, KINDS=['DONE','DISCARDED','REMOVED_FROM_WORK','BLOCKED'];
   function fail(code,msg){var e=new Error(msg);e.code=code;throw e;}
   function need(ok,code,msg){if(!ok) fail(code,msg);}
@@ -713,7 +774,8 @@ var TaskRegistry = (function () {
   function norm(s){return String(s).normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();}
   function string(s,max){return typeof s==='string' && s.trim().length>0 && s.length<=max;}
   function date(s){if(!/^20\d{2}-\d{2}-\d{2}$/.test(s||''))return false;var d=new Date(s+'T00:00:00Z');return !isNaN(d.getTime())&&d.toISOString().slice(0,10)===s;}
-  function codeDate(c){var m=/^[A-Z]-(20\d{2})(\d{2})(\d{2})-[A-Za-z0-9]{3}$/.exec(c||'');return m&&m.slice(1,4).join('-');}
+  function codeDate(c){var m=/^[A-Z]-(20\d{2})(\d{2})(\d{2})-[A-Za-z0-9]{3}$/.exec(c||'');if(!m)m=/^[A-Z]{4}-(20\d{2})(\d{2})(\d{2})-A(?:0[1-9]|[1-9]\d+)$/.exec(c||'');return m&&m.slice(1,4).join('-');}
+  function agentNumber(c){var m=/^[A-Z]{4}-20\d{6}-(A(?:0[1-9]|[1-9]\d+))$/.exec(c||'');return m&&m[1];}
   function codeOK(c,day){var d=codeDate(c);return date(day)&&(d?d===day:/^[A-Z][A-Za-z0-9]{3}-X(JA|FE|MR|AP|MY|JN|JL|AU|SE|OC|NO|DE)(0[1-9]|[12][0-9]|3[01])$/.test(c||'')&&['JA','FE','MR','AP','MY','JN','JL','AU','SE','OC','NO','DE'][Number(day.slice(5,7))-1]===c.slice(-4,-2)&&day.slice(-2)===c.slice(-2));}
   function month(day){return day.slice(0,7);}
   function partition(day){return day.slice(0,4)+'/'+month(day);}
@@ -747,7 +809,8 @@ var TaskRegistry = (function () {
         need(e.state==='OPEN'||e.state==='CLOSED','TASK_STATE','Invalid state: '+e.code);
         if(e.state==='CLOSED')need(KINDS.indexOf(e.close_kind)>=0&&string(e.close_reason,2000)&&ts(e.closed_at),'TASK_CLOSE_REASON','Closure details required: '+e.code);
         else need(e.close_kind===null&&e.close_reason===null&&e.closed_at===null,'TASK_STATE','OPEN cannot carry closure fields');
-        var prev=tasks[e.code];
+        var prev=tasks[e.code],an=agentNumber(e.code);
+        if(an)need(e.origin_agent===an&&string(e.origin_agent_id,64)&&(!prev||prev.origin_agent_id===e.origin_agent_id)&&string(e.request_agent,32)&&string(e.request_agent_id,64)&&(!prev?e.request_agent===an&&e.request_agent_id===e.origin_agent_id:true),'TASK_AGENT','Agent origin mismatch: '+e.code);
         if(e.event_type==='ISSUE'||e.event_type==='IMPORT'){
           need(!prev&&!e.previous_revision,'TASKCODE_DUP','Code already issued: '+e.code);
           need(e.event_type==='IMPORT'||(e.state==='OPEN'&&!!codeDate(e.code)),'TASK_STATE','New issues must use date profile and OPEN');
@@ -779,8 +842,10 @@ var TaskRegistry = (function () {
     files.ActiveTasks=canon({generated:true,revision:s.audit.revision,count:active.length,query:'task active (page 1..n)'});
     return files;
   }
-  function check(files,hash){
+  function check(files,hash,agents){
     try{var s=readState(files,hash),issues=[];
+      if(agents)AR.validate(agents,s.header.writer);
+      Object.values(s.tasks).forEach(function(t){if(agentNumber(t.code)){try{AR.find(agents,t.origin_agent,t.origin_agent_id,false);}catch(e){issues.push({code:'TASK_AGENT',message:t.code+': '+e.message});}}});
       if(s.uncommitted)issues.push({code:'TASK_AUDIT_PENDING',message:'Unanchored append; explicit recovery review required'});
       var status=own(files,'Registry-Status')?parse(files['Registry-Status'],'TASK_STATUS'):null;if(!status||status.status!=='READY'||status.revision!==s.audit.revision)issues.push({code:'TASK_STATUS',message:'Writer not ready or current revision unverified'});var expected=views(s,hash);if(parse(files['Registry-Audit'],'TASK_AUDIT').search_hash!==hash(expected['Search/Search-Manifest']))issues.push({code:'TASK_INDEX_STALE',message:'Search manifest not anchored'});Object.keys(expected).forEach(function(p){if(files[p]!==expected[p])issues.push({code:'TASK_INDEX_STALE',message:p+' missing or changed'});});
       return {issues:issues,state:s};
@@ -790,21 +855,28 @@ var TaskRegistry = (function () {
     var h=header(writer,aliases),a={version:V,header_hash:hash(canon(h)),partitions:{},revision:hash(canon({}))},f={'Registry-Header':canon(h),'Registry-Audit':canon(a)};
     var s=readState(f,hash),v=views(s,hash);a.search_hash=hash(v['Search/Search-Manifest']);f['Registry-Audit']=canon(a);f['Registry-Status']=canon({status:'READY',revision:a.revision});Object.assign(f,v);return f;
   }
-  function mutate(files,r,hash,random,now){
+  function mutate(files,r,hash,random,now,agents){
     var s=readState(files,hash);need(!s.uncommitted,'TASK_AUDIT_PENDING','Review unanchored changes before new writes');var status=parse(files['Registry-Status'],'TASK_STATUS');need(status.status==='READY'&&status.revision===s.audit.revision,'TASK_STATUS','Writer recovery required');
     need(object(r)&&r.actor===s.header.writer,'TASK_WRITER','Only the configured writer may commit');
     need(string(r.operation_id,160),'TASK_FIELDS','operation_id required');
     var fingerprint=hash(canon(r));if(own(s.ops,r.operation_id)){var old=s.ops[r.operation_id];need(old.request_hash===fingerprint,'TASK_CONFLICT','operation_id was reused with different request');return {writes:{},task:summary(s.tasks[old.code]),replayed:true};}
-    var prior=r.code?s.tasks[r.code]:null,e;
+    var prior=r.code?s.tasks[r.code]:null,e,requester=null;
+    if(agents&&r.action!=='import'){
+      AR.validate(agents,s.header.writer);
+      need(string(r.agent_number,32)&&string(r.agent_id,64),'TASK_AGENT','Registered requesting agent required');
+      requester=AR.find(agents,r.agent_number,r.agent_id,true);
+    }else if(r.action!=='import')need(!r.agent_number&&!r.agent_id&&!Object.keys(s.tasks).some(agentNumber),'TASK_AGENT','Agent registry unavailable');
     if(r.action==='issue'||r.action==='import'){
       var day=r.issued_date;need(date(day),'TASKCODE_FORMAT','Actual issuance date required');
-      var code=r.code;
+      var code=r.code,origin=null;
       if(r.action==='issue'){
         need(!r.code&&/^[A-Z]$/.test(r.type||'T'),'TASKCODE_FORMAT','Issue uses type, not a supplied code');
-        for(var i=0;i<100;i++){code=(r.type||'T')+'-'+day.replace(/-/g,'')+'-'+random();if(!own(s.tasks,code))break;}
+        origin=requester;
+        for(var i=0;i<100;i++){var x=random();code=origin?(r.type||'T')+x.toUpperCase().replace(/[0-9]/g,function(d){return String.fromCharCode(65+Number(d));})+'-'+day.replace(/-/g,'')+'-'+origin.number:(r.type||'T')+'-'+day.replace(/-/g,'')+'-'+x;if(!own(s.tasks,code))break;}
       }
       need(codeOK(code,day)&&!own(s.tasks,code),'TASKCODE_DUP','Invalid or already issued code');var kw=keywords(r.keywords,s.header);
       e={code:code,issued_date:day,title:r.title,owner:r.owner||'',context:r.context||'',notes:r.notes||'',keywords_original:kw.original,keywords_normalized:kw.normalized,state:r.action==='import'&&r.state==='CLOSED'?'CLOSED':'OPEN',previous_revision:null,close_kind:null,close_reason:null,closed_at:null,event_type:r.action==='import'?'IMPORT':'ISSUE'};
+      if(origin){e.origin_agent=origin.number;e.origin_agent_id=origin.agent_id;}
       if(e.state==='CLOSED'){e.close_kind=r.close_kind;e.close_reason=r.close_reason;e.closed_at=r.closed_at;}
     }else{
       need(prior&&prior.event_id===r.previous_revision,'TASK_CONFLICT','Read latest revision first');
@@ -813,6 +885,7 @@ var TaskRegistry = (function () {
       if(r.action==='close'){e.state='CLOSED';e.close_kind=r.close_kind;e.close_reason=r.close_reason;e.closed_at=now;}
       else{need(r.action==='update'&&string(r.change_reason,2000),'TASK_FIELDS','Update needs reason');e.change_reason=r.change_reason;['title','owner','context','notes'].forEach(function(k){if(own(r,k))e[k]=r[k];});if(own(r,'keywords')){var u=keywords(r.keywords,s.header);e.keywords_original=u.original;e.keywords_normalized=u.normalized;}}
     }
+    if(requester){e.request_agent=requester.number;e.request_agent_id=requester.agent_id;}
     e.event_id='E-'+hash(r.operation_id);e.operation_id=r.operation_id;e.request_hash=fingerprint;e.occurred_at=now;e.actor=r.actor;
     var p=partition(e.issued_date),fresh=Object.assign({},files);fresh[p]=(files[p]?lines(files[p]).join('\n')+'\n':'')+canon(e);
     var verified=readState(fresh,hash);var generated=views(verified,hash),writes={};verified.audit.search_hash=hash(generated['Search/Search-Manifest']);fresh['Registry-Audit']=canon(verified.audit);writes[p]=fresh[p];writes['Registry-Audit']=fresh['Registry-Audit'];writes['Registry-Status']=canon({status:'READY',revision:verified.audit.revision});Object.keys(generated).forEach(function(k){if(files[k]!==generated[k])writes[k]=generated[k];});
@@ -905,9 +978,24 @@ function registryInit(request){var r=registryRequest_(request);return registryLo
   var all=collect_(rootFolder_(),'',[]),lay=layoutFor_(rootFolder_()),cfg=config_(),lc=cfg.ledgers||{};
   var paths=all.map(function(x){return x.path;});
   if(resolveDoc_(LEDGERS.open,lay,paths,lc.open)||resolveDoc_(LEDGERS.finished,lay,paths,lc.finished))throw Error('Legacy ledgers exist; migrate first');
-  registryWriteAll_(TaskRegistry.empty(r.writer,r.aliases,digest_));cfg.task_registry={mode:'permanent'};props_().setProperty('GENESIS_CONFIG',JSON.stringify(cfg));return {initialized:true};
+  var ap=agentLoad_();if(ap)AgentRegistry.validate(ap,r.writer);registryWriteAll_(TaskRegistry.empty(r.writer,r.aliases,digest_));cfg.task_registry={mode:'permanent'};props_().setProperty('GENESIS_CONFIG',JSON.stringify(cfg));return {initialized:true};
 });}
-function registryWrite(request){var r=registryRequest_(request);return registryLocked_(function(){if(r.action==='import')throw Error('Use migration');var m=TaskRegistry.mutate(registryDocs_(),r,digest_,registryRandom_,new Date().toISOString());registryWriteAll_(m.writes);var out={task:m.task,replayed:m.replayed};Logger.log(JSON.stringify(out));return out;});}
+
+function agentDoc_(create){
+  var f=rootFolder_(),items=[];['Agent-Registry','Agent-Registry.md'].forEach(function(n){var it=f.getFilesByName(n);while(it.hasNext())items.push(it.next());});
+  if(items.length>1)throw Error('Ambiguous Agent-Registry');
+  if(items.length){if(items[0].getMimeType()!==MimeType.GOOGLE_DOCS)throw Error('Agent-Registry requires native Docs');return DocumentApp.openById(items[0].getId());}
+  if(!create)return null;
+  var d=DocumentApp.create('Agent-Registry'),id=d.getId();d.saveAndClose();DriveApp.getFileById(id).moveTo(f);return DocumentApp.openById(id);
+}
+function agentLoad_(){var d=agentDoc_(false);if(!d){if(config_().agent_registry_required)throw Error('Required Agent-Registry absent');return null;}return AgentRegistry.validate(JSON.parse(d.getBody().getText()));}
+function agentStore_(p,create){var d=agentDoc_(create);if(!d)throw Error('Agent-Registry absent');var t=JSON.stringify(p);d.getBody().setText(t);d.saveAndClose();if(agentDoc_(false).getBody().getText()!==t)throw Error('Agent registry read-back failed');}
+function agentExpectedWriter_(){var docs=registryDocs_();if(docs['Registry-Header'])return JSON.parse(docs['Registry-Header']).writer;var found=collect_(rootFolder_(),'',[]).filter(function(x){return x.path==='Storage-Profile';});if(found.length>1)throw Error('Ambiguous storage profile');return found.length?JSON.parse(readText_(found[0])).writer.id:null;}
+function agentRegistryInit(request){var r=registryRequest_(request);return registryLocked_(function(){if(!r.confirm_empty||agentDoc_(false)||config_().agent_registry_required)throw Error('Explicit approval and absent registry required');var p=AgentRegistry.initial(r.writer);AgentRegistry.validate(p,agentExpectedWriter_());agentStore_(p,true);var c=config_();c.agent_registry_required=true;props_().setProperty('GENESIS_CONFIG',JSON.stringify(c));Logger.log(JSON.stringify(p));return p;});}
+function agentRegistryWrite(request){var r=registryRequest_(request);return registryLocked_(function(){var p=agentLoad_();AgentRegistry.validate(p,agentExpectedWriter_());var n=AgentRegistry.mutate(p,r,new Date().toISOString());agentStore_(n,false);Logger.log(JSON.stringify(n));return n;});}
+function agentRegistryList(){var p=agentLoad_();AgentRegistry.validate(p,agentExpectedWriter_());Logger.log(JSON.stringify(p));return p;}
+
+function registryWrite(request){var r=registryRequest_(request);return registryLocked_(function(){if(r.action==='import')throw Error('Use migration');var m=TaskRegistry.mutate(registryDocs_(),r,digest_,registryRandom_,new Date().toISOString(),agentLoad_());registryWriteAll_(m.writes);var out={task:m.task,replayed:m.replayed};Logger.log(JSON.stringify(out));return out;});}
 function registryQuery(request){var r=registryRequest_(request);return registryLocked_(function(){var out=TaskRegistry.query(registryRead_,digest_,r);Logger.log(JSON.stringify(out));return out;});}
 function registryRebuild(request){var r=registryRequest_(request);return registryLocked_(function(){var f=registryDocs_(),s=TaskRegistry.readState(f,digest_);if(r.actor!==s.header.writer)throw Error('Writer required');registryWriteAll_(TaskRegistry.rebuild(f,digest_));return {rebuilt:true};});}
 function registryLegacySources_(){var all=collect_(rootFolder_(),'',[]),paths=all.map(function(x){return x.path;}),lay=layoutFor_(rootFolder_()),lc=config_().ledgers||{};

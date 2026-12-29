@@ -55,7 +55,7 @@ ROLE_WORDS = {
 DAILY_LAYOUTS = ("YYYY/MM", "YYYY-MM", "flat")
 
 CORE_STEMS = {
-    "README", "Routing-Table", "Vault-Index", "TaskCodes", "FinishedTasks", "Storage-Profile",
+    "README", "Routing-Table", "Vault-Index", "TaskCodes", "FinishedTasks", "Storage-Profile", "Agent-Registry",
     "절차-학습", "실패-회피-원장", "genesis", "index", "Dashboard",
 }
 SKIP_DIRS = {".git", ".obsidian", ".trash", "node_modules", "_agent-log"}
@@ -356,6 +356,17 @@ def lint(vault: Path, audit: dict | None = None) -> list[Finding]:
             add("STORAGE_PROFILE", "error", profile_path, "Profile is not valid SA-1 JSON")
     elif cfg.get("storage_profile_required") and profile_path not in rels:
         add("STORAGE_PROFILE", "error", profile_path, "Required storage profile is absent")
+    agent_path="Agent-Registry.md"
+    if cfg.get("agent_registry_required") or agent_path in rels or any(re.match(r"A[0-9]+--",Path(r).stem) for r in rels):
+        try:
+            marked={r[:-3]:t for r,t in texts.items() if re.match(r"A[0-9]+--",Path(r).stem) or t.startswith("<!-- genesis-agent: ")}
+            writer=json.loads(texts[profile_path]).get("writer",{}).get("id") if profile_path in texts else None
+            result=subprocess.run(["node",str(REPO_ROOT/"scripts"/"task_registry_cli.js"),"agents-check",str(vault),layout.dirs["resources"]],input=json.dumps({"paths":list(marked),"texts":marked,"writer":writer}),capture_output=True,text=True,timeout=60)
+            data=json.loads(result.stdout)
+            for issue in data["issues"]:add(issue["code"],"error",issue["path"],issue["message"])
+        except (OSError,ValueError,KeyError,TypeError,AttributeError,subprocess.SubprocessError):
+            add("READ_INCOMPLETE","warning",agent_path,"Agent registry validator unavailable")
+            if audit is not None:audit["incomplete"]=True
     fp_prefix=layout.dirs["resources"]+"/FollowUps/"
     fp_present=any(r.startswith(fp_prefix) for r in rels)
     if profile_path in texts and fp_prefix+"Planner-Header.md" in texts:
@@ -519,7 +530,7 @@ def lint(vault: Path, audit: dict | None = None) -> list[Finding]:
         for r in daily_files:
             if r not in texts:
                 continue
-            for code in set(re.findall(r"\b(?:[A-Z]-[0-9]{8}-[A-Za-z0-9]{3}|[A-Z][A-Za-z0-9]{3}-X[A-Z]{2}[0-9]{2})\b", texts[r])):
+            for code in set(re.findall(r"\b(?:[A-Z]{4}-[0-9]{8}-A(?:0[1-9]|[1-9][0-9]+)|[A-Z]-[0-9]{8}-[A-Za-z0-9]{3}|[A-Z][A-Za-z0-9]{3}-X[A-Z]{2}[0-9]{2})\b", texts[r])):
                 if code not in registry_tasks:
                     add("TASKCODE_UNREGISTERED", "error", r, f"Unregistered code: {code}")
         if daily_files:
@@ -762,7 +773,7 @@ def main(argv: list[str] | None = None) -> int:
     p_health.add_argument("--max-age-hours", type=float, default=30)
     p_task = sub.add_parser("task", help="Permanent task registry (Node.js required)")
     p_task.add_argument("vault", type=Path)
-    p_task.add_argument("operation", choices=("init","write","query","check","rebuild","migration-plan","migrate","rollover"))
+    p_task.add_argument("operation", choices=("init","write","query","check","rebuild","migration-plan","migrate","rollover","agents-init","agents-write","agents-list","agents-check"))
     p_task.add_argument("request", nargs="?")
     p_fp=sub.add_parser("followup",help="Follow-up planner control plane (Node.js required)")
     p_fp.add_argument("vault",type=Path)

@@ -1,0 +1,23 @@
+{
+  "schema": "AR-1",
+  "writer": "example-controller",
+  "revision": 2,
+  "agents": [
+    {
+      "number": "A01",
+      "agent_id": "example-agent-one",
+      "display_name": "Example agent one",
+      "platform": "example",
+      "registered_at": "2026-12-29T00:00:00Z",
+      "status": "ENROLLED"
+    },
+    {
+      "number": "A02",
+      "agent_id": "example-agent-two",
+      "display_name": "Example agent two",
+      "platform": "example",
+      "registered_at": "2026-12-29T00:00:00Z",
+      "status": "RETIRED"
+    }
+  ]
+}

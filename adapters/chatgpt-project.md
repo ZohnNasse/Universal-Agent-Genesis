@@ -19,3 +19,5 @@
 7. 볼트 세션 진입 및 중요한 쓰기 전 생성된 `Genesis-Health` / `Genesis-Health.md`를 읽고 6.8을 적용한다. 직접 수정하지 않으며 인덱스 머리말로 자동화 동작을 추측하지 않는다. 검사 기록이 없거나 오래됐거나 불완전하면 미검증으로 보고한다.
 
 세션 진입 시 Storage-Profile(존재 시)로 동일 볼트를 확인하고 이번 세션의 실제 권한을 확인한다. 최초 설치·연결 변경 시에만 STORAGE_SEED.md를 불러온다. 원장 쓰기는 실제 지정 writer/스크립트 권한이 필요하다.
+
+**AR-1:** 작성·TaskCode 발급 전 공용 Agent-Registry에서 자신에게 등록된 A번호와 agent_id를 확인한다. 임의 번호 발급 및 공용 정본 직접 수정 금지. [규칙](AGENT_REGISTRY_SEED.md).

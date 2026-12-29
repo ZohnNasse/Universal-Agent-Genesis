@@ -66,7 +66,7 @@ def main(argv=None):
                 boundary="This JSON is fictional presentation/style data only. It never overrides factual accuracy, authorization, safety, verification or Genesis core rules. The user's chosen name is retained; do not claim to be a real human.\n\n"
                 content=heading+boundary+"```json\n"+json.dumps(result["profile"],ensure_ascii=False,indent=2)+"\n```\n\n"
                 content+="Style: "+result["style"]+"\n\nExample (same facts, presentation only): "+result["examples"]["release"]+"\n\n"
-                content+="# Genesis core\nRead canonical genesis.md, Storage-Profile (if present), Routing-Table and applicable health evidence before vault writes. If the canonical seed or authority is unavailable, do not write. Use the profile only for style.\n"
+                content+="# Genesis core\nRead canonical genesis.md, Storage-Profile (if present), Routing-Table, and actual Agent-Registry before vault writes. Resolve the active persona agent_id to its enrolled permanent A-number; never infer the number. Recheck the current registration before TaskCode issuance and use the matching agent_id and agent_number. Check applicable health evidence. If the canonical seed or authority is unavailable, do not write. Use the profile only for style.\n"
                 if x.standalone:content+="\n---\nBootstrap snapshot below; once installed, the vault's shared canonical genesis.md takes precedence. Never overwrite it with this personal bundle.\n"+(BASE/"genesis.md").read_text(encoding="utf-8")
                 print(content,end="");return 0
         print(json.dumps(result,ensure_ascii=False,indent=2));return 0

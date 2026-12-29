@@ -89,3 +89,15 @@ Completed tasks can be paged with query action=finished. TaskRegistry internals 
 Storage bootstrap: see adapters/STORAGE_SEED.md (SA-1). Save Storage-Profile JSON and enable storage_profile_required in runtime config. Verify actual roots/permissions/runner separately; profile syntax alone does not verify access.
 
 FP-1: see followup/FOLLOW_UP_SEED.md for actual scheduler receipts, native worker prompt, plan/claim/finish/delivery/cancellation interface. The control plane does not install or invoke provider LLM/search/notification services on its own. The event log is machine-read; paginate outward results. Current single event document may need partitioning for long/high-volume cloud use, which remains a live scale gate.
+
+## AR-1 (Agent Registry)
+
+Use [AR-1 setup and writer commands](adapters/AGENT_REGISTRY_SEED.md) before issuing new agent-date TaskCodes.
+
+For a new AR-1 vault, initialize and enroll before using the issue/close examples above. The writer remains controller; send the registered agent_number and agent_id on every issue/update/close. Example:
+
+```sh
+python3 scripts/vault_tool.py task /path/to/test-vault agents-init '{"writer":"controller","confirm_empty":true}'
+python3 scripts/vault_tool.py task /path/to/test-vault agents-write '{"action":"register","actor":"controller","approved":true,"expected_revision":0,"agent_id":"example-agent","display_name":"Example","platform":"test"}'
+python3 scripts/vault_tool.py task /path/to/test-vault write '{"action":"issue","actor":"controller","agent_number":"A01","agent_id":"example-agent","operation_id":"AR-test-001","issued_date":"2026-12-29","title":"Test","keywords":["test"]}'
+```

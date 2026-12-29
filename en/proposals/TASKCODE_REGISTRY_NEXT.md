@@ -4,7 +4,7 @@ Decision date: 2026-12-29. Status: agreed design, implementation and verificatio
 
 ## 1. Normative rules for the next seed
 
-- Issue a unique immutable TaskCode when a task is created. Retain Type-YYYYMMDD-three alphanumeric characters (e.g. `T-20261229-a7Q`), validate calendar dates, never change issuance date, delete or reuse codes. Retry requests idempotently.
+- Issue a unique immutable TaskCode when a task is created. Use the AR-1 format four letters-YYYYMMDD-agent number (e.g. `TABC-20261229-A01`), validate calendar dates, never change issuance date, delete or reuse codes. Retry requests idempotently.
 - Exactly two states: OPEN (unfinished) and CLOSED (no longer actionable). Waiting/in-progress are metadata, not additional states. Closing requires kind, specific reason, timestamp and actor. DONE, DISCARDED, REMOVED_FROM_WORK and BLOCKED are closure reasons, not states. A request to delete a task closes it; it never deletes its registry identity. Existing authorization rules still govern actual document deletion.
 - One logical permanent TaskRegistry is authoritative. No moving/deleting rows between open and finished ledgers. Record the task title, context, owner and keywords at issuance. Preserve original keywords and the history/reason of changes.
 - Read only relevant ranges. Generated views and indexes are not sources of truth. Never inject all historical tasks or the entire keyword index into the model context.

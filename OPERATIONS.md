@@ -117,3 +117,15 @@ Apps Script 실행 창/반환값에서 결과를 확인한다. 사용자 승인 
 저장소 부트스트랩: adapters/STORAGE_SEED.md(SA-1)를 사용한다. Storage-Profile 순수 JSON 및 storage_profile_required 실행 설정을 기록한다. 실제 루트·권한·실행기는 별도 실증하며 프로필 형식 검증은 실제 연결 검증이 아니다.
 
 FP-1: followup/FOLLOW_UP_SEED.md에 실제 네이티브 예약 등록/조회·실행 프롬프트·plan/claim/finish/알림/취소 규격이 있다. 관리 코어는 실제 모델 API·검색·알림을 자체 호출하거나 예약을 설치하지 않는다. 이벤트 이력은 스크립트가 읽고 결과만 페이지로 전달한다. 장기간 대량 이용으로 Google Docs 단일 이벤트 문서 크기/실행 제한이 문제 될 경우 분할을 검토해야 한다(실증 게이트).
+
+## AR-1 (Agent Registry)
+
+[AR-1 설치 및 writer 명령](adapters/AGENT_REGISTRY_SEED.md)을 신규 TaskCode 발급 전에 적용한다.
+
+신규 AR-1 볼트에서는 위 issue/close 예시 실행 전 명부를 초기화하고 등록한다. 모든 issue/update/close 요청에 등록된 agent_number와 agent_id를 포함한다. 예시:
+
+```sh
+python3 scripts/vault_tool.py task /path/to/test-vault agents-init '{"writer":"controller","confirm_empty":true}'
+python3 scripts/vault_tool.py task /path/to/test-vault agents-write '{"action":"register","actor":"controller","approved":true,"expected_revision":0,"agent_id":"example-agent","display_name":"Example","platform":"test"}'
+python3 scripts/vault_tool.py task /path/to/test-vault write '{"action":"issue","actor":"controller","agent_number":"A01","agent_id":"example-agent","operation_id":"AR-test-001","issued_date":"2026-12-29","title":"Test","keywords":["test"]}'
+```

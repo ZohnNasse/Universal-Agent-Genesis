@@ -67,6 +67,10 @@ test('GAS writer wrapper + mocked Drive folders, Docs, properties and lock',()=>
  assert.equal(vm.runInContext('registryQuery(req).total',ctx),1);
  ctx.req={actor:'controller',date:'2026-12-29',sections:{T:'General'}};assert(vm.runInContext('registryRollover(req).created',ctx));assert(!vm.runInContext('registryRollover(req).created',ctx));
  ctx.req={actor:'other',action:'close',operation_id:'bad',code:write.task.code,previous_revision:write.task.revision,close_kind:'DONE',close_reason:'test'};assert.throws(()=>vm.runInContext('registryWrite(req)',ctx),/writer/);assert.equal(held,false);
+ ctx.req={confirm_empty:true,writer:'controller'};assert.equal(vm.runInContext('agentRegistryInit(req).revision',ctx),0);
+ for(let n=1;n<=2;n++){ctx.req={action:'register',actor:'controller',approved:true,expected_revision:n-1,agent_id:'agent-'+n,display_name:'Agent '+n,platform:'mock'};assert.equal(vm.runInContext('agentRegistryWrite(req).revision',ctx),n);}
+ ctx.registryRandom_=()=> 'ABC';for(let n=1;n<=2;n++){ctx.req=req({agent_number:'A0'+n,agent_id:'agent-'+n});assert.equal(vm.runInContext('registryWrite(req).task.code',ctx),'TABC-20261229-A0'+n);}
+ assert.equal(vm.runInContext('agentRegistryList().agents.length',ctx),2);assert.equal(vm.runInContext('TaskRegistry.check(registryDocs_(),digest_,agentRegistryList()).issues.length',ctx),0);
  let bad=Object.values(all).find(o=>o.name==='2026-12');bad.text='';assert.throws(()=>{ctx.req={action:'get',code:write.task.code};vm.runInContext('registryQuery(req)',ctx)},/Partition changed/);
  assert.equal(vm.runInContext('TaskRegistry.check(registryDocs_(),digest_).issues[0].code',ctx),'TASK_HISTORY_LOST');
 });

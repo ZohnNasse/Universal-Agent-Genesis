@@ -54,3 +54,7 @@ Storage adapter seed: [SA-1](adapters/STORAGE_SEED.md). Provider templates do no
 Persona templates: [PA-1](persona/PERSONA_SEED.md). Three-step onboarding: storage → files → persona; name chosen by user; six quick templates, sixteen total.
 
 Core proactive follow-up: [FP-1](followup/FOLLOW_UP_SEED.md), opt-in activation, native scheduler and delivery capability verification required.
+
+### AR-1 multi-agent identity
+
+Every new vault has an agent registry, including single-agent installations. New TaskCodes use a permanent member suffix, e.g. TABC-20261229-A01. See [setup](adapters/AGENT_REGISTRY_SEED.md).
