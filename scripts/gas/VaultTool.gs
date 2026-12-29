@@ -13,7 +13,8 @@
  *   REPORT_EMAIL            (선택) 보고서 받을 메일. 없으면 스크립트 실행 계정.
  *   TELEGRAM_BOT_TOKEN      (선택) 텔레그램으로도 보내려면 토큰과 채팅 ID를 함께 넣는다.
  *   TELEGRAM_CHAT_ID        (선택)
- *   DAILY_HOUR              (선택) 매일 실행 시각, 기본 6
+ *   DAILY_HOUR              (선택) 매일 실행 시각, 기본 3
+ *   DAILY_TIMEZONE          (선택) IANA 시간대, 기본 스크립트 시간대
  *
  * 로컬 scripts/vault_tool.py 와 같은 항목을 검사한다.
  * 문서 본문을 읽는 항목은 실행 시간 한도(약 6분) 안에서만 검사하고, 다 못 읽으면 PARTIAL 경고를 남긴다.
@@ -48,7 +49,10 @@ var DEFAULT_PROFILE = 'date';
 var LEDGERS = { open: '03_Resources/TaskCodes', finished: '03_Resources/FinishedTasks' };
 var PROCEDURE = { file: '03_Resources/업무-규칙/절차-학습', prefix: '## 트리거:', fields: ['동작', '조회처', '쿼리 조건', '목적지', '포맷'] };
 var DONE_MARKER = '✅';
-var BODY_TIME_BUDGET_MS = 300000;
+var BODY_TIME_BUDGET_MS = 240000; // reserve time to persist the health report
+var HEALTH_TITLE = 'Genesis-Health';
+var HEALTH_MARKER = '<!-- generated: Genesis v1.4 health; do not edit -->';
+var VERSION = '1.4';
 
 // ------------------------------------------------------------------ pure core (node 테스트 가능)
 
@@ -167,7 +171,9 @@ function renderIndex_(paths, layout) {
  * 린트 본체. paths: 확장자를 뺀 볼트 상대 경로 목록, texts: {path: 본문} (읽지 못한 문서는 빠짐),
  * indexText: Vault-Index 본문 또는 null, config: genesis.config 객체, partial: 본문을 다 읽지 못했는지.
  */
-function lintCore_(paths, texts, layout, indexText, config, partial) {
+function lintCore_(paths, texts, layout, indexText, config, partial, unread, indexUnread) {
+  unread = unread || [];
+  var incomplete = partial || unread.length > 0 || indexUnread;
   config = config || {};
   var findings = [];
   function add(code, level, path, msg) { findings.push({ code: code, level: level, path: path, message: msg }); }
@@ -213,7 +219,7 @@ function lintCore_(paths, texts, layout, indexText, config, partial) {
     });
   });
 
-  if (!partial) {
+  if (!incomplete) {
     Object.keys(incoming).forEach(function (p) {
       var stem = stemOf_(p);
       if (incoming[p] || p.indexOf(dailyDir + '/') === 0 || CORE_STEMS[stem] || FOLDER_INDEX_RE.test(stem) || p.indexOf('proposals/') === 0) return;
@@ -247,7 +253,7 @@ function lintCore_(paths, texts, layout, indexText, config, partial) {
     var same = pl.every(function (x) { return x.path === pl[0].path; });
     if (pl.length > 1 && same) add('TASKCODE_DUP', 'error', pl[0].path, '코드가 중복 발급됐다: ' + code);
   });
-  if (profile && openPath && texts[openPath] !== undefined) {
+  if (profile && openPath && texts[openPath] !== undefined && (!finPath || texts[finPath] !== undefined)) {
     dailyFiles.forEach(function (d) {
       if (texts[d] === undefined) return;
       var found = {};
@@ -281,7 +287,9 @@ function lintCore_(paths, texts, layout, indexText, config, partial) {
     });
   }
 
-  if (indexText === null || indexText === undefined) {
+  if (indexUnread) {
+    // READ_INCOMPLETE below; do not infer a missing index from a failed read.
+  } else if (indexText === null || indexText === undefined) {
     add('INDEX_STALE', 'error', 'Vault-Index', 'Vault-Index 문서가 없다.');
   } else {
     var cur = indexText.trim();
@@ -297,6 +305,9 @@ function lintCore_(paths, texts, layout, indexText, config, partial) {
   }
 
   if (partial) add('PARTIAL', 'warning', '(전체)', '실행 시간 한도로 문서 본문을 다 읽지 못했다. 본문 항목 결과가 일부만 있다. ORPHAN 검사는 건너뛰었다.');
+
+  unread.forEach(function (p) { add('READ_INCOMPLETE', 'warning', p, 'Document could not be read; dependent checks are incomplete.'); });
+  if (indexUnread) add('READ_INCOMPLETE', 'warning', 'Vault-Index', 'Index could not be read.');
 
   findings.sort(function (a, b) {
     return (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1) || a.code.localeCompare(b.code) || a.path.localeCompare(b.path) || a.message.localeCompare(b.message);
@@ -334,6 +345,7 @@ function collect_(folder, prefix, out) {
     var isDoc = mime === MimeType.GOOGLE_DOCS || mime === 'text/markdown' || mime === 'text/plain' || /\.md$/i.test(f.getName());
     if (!isDoc || /^env\./i.test(f.getName())) continue;
     var stem = stemFromName_(f.getName(), mime);
+    if (!prefix && stem === HEALTH_TITLE) continue;
     out.push({ path: prefix ? prefix + '/' + stem : stem, id: f.getId(), mime: mime });
   }
   var subs = folder.getFolders();
@@ -393,23 +405,40 @@ function buildVaultIndex() {
   return { changed: true };
 }
 
-function lint_() {
+function digest_(text) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
+}
+
+function lint_(audit) {
   var started = Date.now();
   var root = rootFolder_();
   var layout = layoutFor_(root);
   var items = collect_(root, '', []).filter(function (x) { return x.path !== 'Vault-Index'; });
   var paths = items.map(function (x) { return x.path; });
-  var texts = {}, partial = false;
-  // 원장·절차·폴더 인덱스를 먼저 읽어, 시간이 모자라도 핵심 항목은 검사되게 한다.
-  var priority = function (x) { return /TaskCodes|FinishedTasks|절차-학습|-Index$|인덱스$/.test(x.path) ? 0 : 1; };
+  var texts = Object.create(null), partial = false, unread = [], readCount = 0;
+  var counts = Object.create(null);
+  paths.forEach(function (p) { counts[p] = (counts[p] || 0) + 1; });
+  var priority = function (x) { return /Routing-Table|TaskCodes|FinishedTasks|절차-학습|-Index$|인덱스$/.test(x.path) ? 0 : 1; };
   items.slice().sort(function (a, b) { return priority(a) - priority(b); }).forEach(function (x) {
     if (partial) return;
     if (Date.now() - started > BODY_TIME_BUDGET_MS) { partial = true; return; }
-    try { texts[x.path] = readText_(x); } catch (e) { /* 읽을 수 없는 문서는 건너뛴다 */ }
+    if (counts[x.path] > 1) { unread.push(x.path); return; }
+    try { texts[x.path] = readText_(x); readCount++; } catch (e) { unread.push(x.path); }
   });
-  var doc = findIndexDoc_(root);
-  var indexText = doc ? doc.getBody().getText() : null;
-  return lintCore_(paths, texts, layout, indexText, config_(), partial);
+  var indexText = null, indexUnread = false;
+  try {
+    var doc = findIndexDoc_(root);
+    indexText = doc ? doc.getBody().getText() : null;
+  } catch (e) { indexUnread = true; }
+  if (audit) {
+    audit.expected = items.length;
+    audit.read = readCount;
+    audit.incomplete = partial || unread.length > 0 || indexUnread;
+    audit.manifest = Object.create(null);
+    if (!audit.incomplete) Object.keys(texts).forEach(function (p) { audit.manifest[p] = digest_(texts[p]); });
+  }
+  return lintCore_(paths, texts, layout, indexText, config_(), partial, unread, indexUnread);
 }
 
 function formatReport_(findings, indexResult) {
@@ -447,30 +476,150 @@ function showLayout() {
 
 /** 린트만 실행하고 보고한다. */
 function runLint() {
-  var report = formatReport_(lint_(), null);
+  var audit = {}, findings = lint_(audit);
+  var report = (audit.incomplete ? "[INCOMPLETE]\n" : "") + formatReport_(findings, null);
   Logger.log(report);
   notify_(report);
   return report;
 }
 
-/**
- * 매일 잡: 먼저 린트로 그날의 문제(인덱스가 어긋났는지 포함)를 기록한 뒤
- * Vault-Index를 다시 만든다. 문제가 없고 인덱스도 그대로면 알리지 않는다.
- */
-function dailyJob() {
-  var findings = lint_();
-  var indexResult = buildVaultIndex();
-  var report = formatReport_(findings, indexResult);
-  Logger.log(report);
-  if (findings.length || indexResult.changed) notify_(report);
+function healthDocument_(root, create) {
+  var files = root.getFilesByName(HEALTH_TITLE), item = null;
+  while (files.hasNext()) {
+    if (item) throw new Error('Ambiguous Genesis-Health documents');
+    item = files.next();
+  }
+  // A pre-existing Markdown file is not silently replaced by a Google Doc.
+  if (root.getFilesByName(HEALTH_TITLE + '.md').hasNext()) throw new Error('Genesis-Health.md exists');
+  if (item) {
+    if (item.getMimeType() !== MimeType.GOOGLE_DOCS) throw new Error('Genesis-Health is not a Google Doc');
+    return DocumentApp.openById(item.getId());
+  }
+  if (!create) return null;
+  var doc = DocumentApp.create(HEALTH_TITLE), id = doc.getId();
+  doc.getBody().setText(HEALTH_MARKER + '\n{}');
+  doc.saveAndClose();
+  DriveApp.getFileById(id).moveTo(root);
+  return DocumentApp.openById(id);
 }
 
-/** dailyJob 트리거를 (다시) 설치한다. */
+function readHealth_() {
+  var doc = healthDocument_(rootFolder_(), false);
+  if (!doc) return {};
+  var value = doc.getBody().getText();
+  if (value.indexOf(HEALTH_MARKER + '\n') !== 0) throw new Error('Refusing overwrite of non-generated Genesis-Health');
+  var state = JSON.parse(value.substring(HEALTH_MARKER.length + 1));
+  if (!state || typeof state !== 'object' || Array.isArray(state) ||
+      (state.last_complete_manifest && (typeof state.last_complete_manifest !== 'object' || Array.isArray(state.last_complete_manifest))))
+    throw new Error('Invalid generated health state');
+  return state;
+}
+
+function writeHealth_(state) {
+  var doc = healthDocument_(rootFolder_(), true);
+  if (doc.getBody().getText().indexOf(HEALTH_MARKER + '\n') !== 0) throw new Error('Refusing overwrite of non-generated Genesis-Health');
+  doc.getBody().setText(HEALTH_MARKER + '\n' + JSON.stringify(state, null, 2));
+  doc.saveAndClose();
+}
+
+function publicHealth_(state) {
+  var summary = {};
+  Object.keys(state).forEach(function (k) { if (k !== 'last_complete_manifest') summary[k] = state[k]; });
+  return summary;
+}
+
+/** Persist a read-only scan result before any model can claim the vault is healthy. */
+function dailyJob() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) { Logger.log('Genesis daily job already running'); return null; }
+  try {
+    var previous = readHealth_(), baseline = previous.last_complete_manifest || {};
+    var state = {version: VERSION, status: 'RUNNING', started_at: new Date().toISOString(),
+      last_complete_at: previous.last_complete_at || null, last_complete_manifest: baseline,
+      index_status: 'NOT_RUN'};
+    writeHealth_(state); // evidence of an interrupted execution survives a timeout
+    var findings = [], indexResult = null;
+    try {
+      var audit = {};
+      findings = lint_(audit);
+      state.documents_expected = audit.expected;
+      state.documents_read = audit.read;
+      if (!audit.incomplete) {
+        var before = Object.keys(audit.manifest).sort();
+        var after = collect_(rootFolder_(), '', []).filter(function (x) {return x.path !== 'Vault-Index';})
+          .map(function (x) {return x.path;}).sort();
+        if (JSON.stringify(before) !== JSON.stringify(after)) {
+          audit.incomplete = true;
+          findings.push({code:'READ_INCOMPLETE', level:'warning', path:'(vault)', message:'Document list changed during scan; retry.'});
+        }
+      }
+      if (!audit.incomplete) {
+        ['genesis', 'Routing-Table'].forEach(function (p) {
+          if (!Object.prototype.hasOwnProperty.call(audit.manifest, p)) {
+            findings.push({code:'CORE_MISSING', level:'error', path:p, message:'Required seed or router is absent.'});
+          }
+        });
+        var manifest = audit.manifest;
+        var has = function (obj, k) { return Object.prototype.hasOwnProperty.call(obj, k); };
+        var removed = Object.keys(baseline).filter(function (k) { return !has(manifest, k); }).sort();
+        var changed = Object.keys(manifest).filter(function (k) { return has(baseline, k) && baseline[k] !== manifest[k]; }).sort();
+        var added = Object.keys(manifest).filter(function (k) { return !has(baseline, k); }).sort();
+        removed.forEach(function (p) { findings.push({code: 'DOCUMENT_REMOVED', level: 'warning', path: p,
+          message: 'Previously scanned document is absent; may have been moved or deleted.'}); });
+        state.changes = {added: added, changed: changed, removed: removed};
+        state.findings = findings;
+        state.errors = findings.filter(function (f) { return f.level === "error"; }).length;
+        state.warnings = findings.length - state.errors;
+        indexResult = buildVaultIndex();
+        state.index_status = indexResult.changed ? 'REGENERATED' : 'UNCHANGED';
+        state.last_complete_manifest = manifest;
+        state.last_complete_at = new Date().toISOString();
+      } else {
+        state.index_status = 'SKIPPED_INCOMPLETE';
+      }
+      state.errors = findings.filter(function (f) { return f.level === 'error'; }).length;
+      state.warnings = findings.length - state.errors;
+      state.findings = findings;
+      state.status = audit.incomplete ? 'INCOMPLETE' : (findings.length ? 'FINDINGS' : 'PASS');
+    } catch (e) {
+      state.status = 'FAILED';
+      state.failure_type = 'SCAN_OR_INDEX_FAILED';
+    }
+    state.finished_at = new Date().toISOString();
+    writeHealth_(state);
+    var report = '[Genesis v1.4] ' + state.status + ' | ' +
+      (state.documents_read === undefined ? '?' : state.documents_read) + '/' +
+      (state.documents_expected === undefined ? '?' : state.documents_expected) + ' documents\n' +
+      formatReport_(findings, indexResult);
+    Logger.log(report);
+    if (state.status !== 'PASS') notify_(report);
+    return publicHealth_(state);
+  } finally { lock.releaseLock(); }
+}
+
+/** Inspect actual trigger ownership and latest persisted result; no state is changed. */
+function checkHealth() {
+  var state = readHealth_(), age = (Date.now() - Date.parse(state.finished_at || state.started_at || '')) / 3600000;
+  var status = (state.version !== VERSION || !isFinite(age) || age < 0 || age > 30) ? 'STALE_OR_UNKNOWN' : state.status;
+  var triggers = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'dailyJob'; });
+  var result = {health: status, owned_daily_triggers: triggers.length, result: publicHealth_(state)};
+  Logger.log(JSON.stringify(result));
+  return result;
+}
+
+/** Install only one owned dailyJob trigger. Validate before replacing; other owners are not visible. */
 function installDailyTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'dailyJob') ScriptApp.deleteTrigger(t);
-  });
-  var hour = parseInt(props_().getProperty('DAILY_HOUR') || '6', 10);
-  ScriptApp.newTrigger('dailyJob').timeBased().everyDays(1).atHour(hour).create();
-  return 'dailyJob 트리거 설치: 매일 ' + hour + '시';
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) throw new Error('Genesis job or install already running');
+  try {
+  var raw = props_().getProperty('DAILY_HOUR') || '3';
+  if (!/^(?:[0-9]|1[0-9]|2[0-3])$/.test(raw)) throw new Error('DAILY_HOUR must be 0..23');
+  var hour = Number(raw), zone = props_().getProperty('DAILY_TIMEZONE') || Session.getScriptTimeZone();
+  var old = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'dailyJob'; });
+  var created = ScriptApp.newTrigger('dailyJob').timeBased().everyDays(1).atHour(hour).inTimezone(zone).create();
+  old.forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  var count = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'dailyJob'; }).length;
+  if (count !== 1) throw new Error('Expected one owned dailyJob trigger; found ' + count);
+  return 'dailyJob installed: ' + hour + ':00–' + hour + ':59 ' + zone + ' (owned triggers: ' + count + ')';
+  } finally { lock.releaseLock(); }
 }

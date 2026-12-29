@@ -1,4 +1,4 @@
-# 🌱 Universal Agent Genesis — English edition (v1.3)
+# 🌱 Universal Agent Genesis — English edition (v1.4)
 
 Genesis is a single Markdown seed for giving compatible agents a persistent, user-owned knowledge workspace across cloud conversational environments and local coding agents. It is not a hosted memory service or a new LLM. The agent needs permission to read and write the chosen storage.
 
@@ -21,22 +21,22 @@ Genesis is a single Markdown seed for giving compatible agents a persistent, use
 
    ```sh
    python3 scripts/vault_tool.py detect "/path/to/vault"
-   python3 scripts/vault_tool.py index "/path/to/vault"
-   python3 scripts/vault_tool.py lint "/path/to/vault"
+   python3 scripts/vault_tool.py daily "/path/to/vault"
+   python3 scripts/vault_tool.py health "/path/to/vault"
    ```
 
-   For Drive, place this edition's `scripts/gas/VaultTool.gs` in Apps Script, set SECOND_BRAIN_FOLDER_ID and optional GENESIS_CONFIG, then installDailyTrigger(). Local/Drive tools do not call an LLM. In chat without scripts, use the explicitly unverified fallback (6.1.1).
+   For Drive, place this edition's `scripts/gas/VaultTool.gs` in Apps Script, set SECOND_BRAIN_FOLDER_ID and optional GENESIS_CONFIG, then installDailyTrigger(), manually run dailyJob(), and checkHealth(). See the [operations guide](OPERATIONS.md). Local/Drive tools do not call an LLM. In chat without scripts, use the explicitly unverified fallback (6.1.1).
 5. Preserve existing vault layout; use genesis.config.json to map folder roles. This edition uses English procedure file and field names and corresponding English enforcement scripts. For an existing Korean vault retain the Korean seed and original scripts, and configure English response style instead. This avoids implicit data migration. Do not mix the English and Korean schema/script sets.
 6. Run [conformance scenarios](tests/scenarios.md) on a disposable copy before broadening autonomy. Different agents have different tool access; no universal runtime compatibility or compliance guarantee is implied.
 
 ## Architecture
 
 User prompt / scheduled trigger → canonical genesis.md → bootstrap or Routing-Table → GTD / procedure learning / Wiki / Context Hub.
-A separate scheduled script handles deterministic indexing and lint. Changes to canonical rules go through proposals and human approval.
+A separate scheduled script handles deterministic indexing, lint, and the generated Genesis-Health snapshot. Changes to canonical rules go through proposals and human approval.
 
 ## Files
 
-- [genesis.md](genesis.md): English seed (source Korean v1.3 at repository root)
+- [genesis.md](genesis.md): English seed (source Korean v1.4 at repository root)
 - [adapters/](adapters/README.md): platform loaders
 - `schemas/`: matching procedure/TaskCode schema
 - `scripts/`: matching Python and Google Apps Script enforcement
@@ -44,4 +44,4 @@ A separate scheduled script handles deterministic indexing and lint. Changes to 
 - [examples/](examples/mro-domain.md): optional domain configuration
 - [tests/scenarios.md](tests/scenarios.md): agent acceptance tests
 
-The enforcement scripts retain the behavior and check IDs of v1.3, with English structural labels. User-facing diagnostic messages are localized; some source comments and compatibility aliases remain in Korean. The Korean canonical version and existing stored records are untouched. Repository README declares MIT licensing; this edition is a translation and adaptation, not a replacement for the Korean source.
+The English enforcement scripts share the v1.4 health and validation behavior while retaining English structural labels. User-facing diagnostic messages are localized; some source comments and compatibility aliases remain in Korean. The Korean canonical edition is maintained in parallel; existing stored records and their schema are untouched. Repository README declares MIT licensing; this edition is a translation and adaptation, not a replacement for the Korean source.

@@ -1,6 +1,6 @@
 # 🌱 Universal Agent Genesis (`genesis.md`)
 
-**Universal agent bootstrap and self-evolving second-brain operating instructions (v1.3 English edition)**
+**Universal agent bootstrap and self-evolving second-brain operating instructions (v1.4 English edition)**
 
 This single seed file builds a self-evolving Second Brain vault on Google Drive, cloud storage connected through MCP, or a local filesystem. It gives compatible LLM agents (Gemini, Claude, ChatGPT, Grok, and local LLMs) a common router, GTD daily workflow, and feedback-driven LLM Wiki.
 
@@ -23,7 +23,7 @@ The agent is not tied to any platform-specific skill. At the start of a task, id
 
 When first reading this seed, check whether the connected storage root (Google Drive or local root) contains `Vault-Index` and `Routing-Table` using VAULT_SCAN.
 
-- **Both present:** proceed directly to section 3 (continuous router mode).
+- **Both present:** check the independent validator and latest health record (6.8), then proceed to section 3. Do not recreate the vault or assume a schedule exists.
 - **Absent (first deployment):** follow Steps 1–4 in order. If only one exists, inspect the existing vault before repairing missing components; do not overwrite or reinitialize existing records.
 
 ### Step 1. User, persona, and relationship onboarding interview
@@ -72,7 +72,7 @@ After creating the folders, create the following documents using DOC_WRITE.
 
 Immediately after initializing the core documents, guide and, when supported and authorized, configure a daily scheduled job that creates the next Daily note and rolls over incomplete tasks at the agreed time.
 
-Register an **index generation and lint job** (section 6) as well. On Google Drive use `installDailyTrigger()` from `scripts/gas/VaultTool.gs`; for a local vault schedule `python3 scripts/vault_tool.py index` and `lint` through crontab/launchd. This index/lint job does not call an LLM.
+Register **one independent daily validator per vault** (6.8), separate from the morning GTD task, by default in the 03:00–03:59 local window. On Google Drive use `installDailyTrigger()` from `scripts/gas/VaultTool.gs`; for a local vault schedule `python3 scripts/vault_tool.py daily <vault>` through cron/launchd or Task Scheduler. Obtain permission before installing, verify the scheduler and perform a test run. No LLM is used. Do not duplicate existing jobs.
 
 ## 3. Phase 2 — Top-Level Intent Router
 
@@ -182,7 +182,7 @@ Generated documents start with a marker such as `<!-- generated: ... do not edit
 
 In chat/cloud environments where scripts are not installed, Vault-Index would stop updating. Only then may the agent maintain it on a limited basis.
 
-1. **Condition:** Only if the first line of Vault-Index does not contain a `<!-- generated:` marker. If present, the script owns it; never edit it.
+1. **Condition:** Only if the first line of Vault-Index does not contain a `<!-- generated:` marker. If present, the script owns it; never edit it. A marker alone does not establish a working scheduler; check 6.8.
 2. **Marker:** Use `<!-- agent-fallback: scripts not installed, unverified -->` on the first line.
 3. **Writing:** For new documents append one line to the corresponding folder section only, without editing or deleting existing lines.
 4. **Reporting:** If you changed the index, explicitly state "Not script-verified" and recommend installing the scripts (Step 4) once.
@@ -190,7 +190,7 @@ In chat/cloud environments where scripts are not installed, Vault-Index would st
 
 ### 6.2 Lint checks
 
-`python3 scripts/vault_tool.py lint <vault path>` runs the following checks. It exits with code 1 if any error exists.
+`python3 scripts/vault_tool.py lint <vault path>` runs the following checks. Exit 1 for errors, 2 for incomplete reads, 0 otherwise (warnings may still exist).
 
 | Code | Check | Severity |
 | --- | --- | --- |
@@ -208,9 +208,12 @@ In chat/cloud environments where scripts are not installed, Vault-Index would st
 | `INDEX_STALE` | Vault-Index differs from actual document list or lacks generated marker | Error |
 | `INDEX_FALLBACK` | Index maintained by agent without installed scripts (6.1.1) | Warning |
 | `CONFIG` | Vault configuration references nonexistent TaskCode profile (4.1-2, 6.7) | Error |
-| `PARTIAL` | Drive only: time budget prevented reading all documents; ORPHAN check skipped | Warning |
+| `PARTIAL` | Drive time budget prevented reading all documents; ORPHAN check skipped | Warning |
+| `READ_INCOMPLETE` | Document read failure or ambiguous paths; dependent checks incomplete | Warning (incomplete status) |
+| `DOCUMENT_REMOVED` | Daily job: document present in last complete scan is now absent; possible move/deletion | Warning |
+| `CORE_MISSING` | Daily job: required seed or Routing-Table missing | Error |
 
-For Google Drive, `runLint()` in VaultTool.gs performs the equivalent checks and reports by email (or Telegram). Equivalence tests in `tests/` compare the two scripts. If the Apps Script execution limit (about six minutes) prevents reading all text, inspect ledgers, procedures and folder indexes first, then report `PARTIAL`.
+For Google Drive, `runLint()` in VaultTool.gs performs the equivalent checks and reports by email (or Telegram). Equivalence tests in `tests/` compare the two scripts. If the time budget prevents reading all text, prioritize ledgers, routing, procedures and folder indexes, then report `PARTIAL`. Any individual read failure is `READ_INCOMPLETE`; neither is a clean scan. Dependent checks are skipped, not invented.
 
 ### 6.3 Single Writer
 
@@ -265,6 +268,14 @@ Optional root configuration (on Google Drive, equivalent JSON in the GENESIS_CON
 - **Auto-detection:** Without configuration, scripts find folder roles from top-level names (00_Inbox, 0-Inbox, Inbox all map to inbox). A year folder within Daily means YYYY/MM; a YYYY-MM folder means YYYY-MM; direct note files mean flat. Ledgers and Procedure-Learning are detected by name.
 - **Check:** Run `python3 scripts/vault_tool.py detect <vault>` or GAS `showLayout()`. If the result is incorrect, specify the configuration.
 - **Agent obligation:** Follow this configuration for document paths. Without configuration, preserve the existing vault's names and do not create new default folders.
+
+### 6.8 Independent validation and session health (v1.4)
+
+- For new **and existing** vaults, verify the validator is configured and enabled before treating the vault as script-verified. One scheduler owner per vault; for Drive use `checkHealth()` (only the current account's triggers are visible), for local use the OS scheduler plus `vault_tool.py health <vault>`. Never install an additional job merely because the record is missing. Ask for authorization if installation or replacement is needed.
+- A short always-on loader points to the canonical seed, then Routing-Table; a skill is an optional on-demand loader, not an enforcement boundary. Read the generated root `Genesis-Health` (Drive Google Doc) or `Genesis-Health.md` (local) at the start of each vault session and scheduled agent task and before consequential writes. Never create, edit, or stamp it yourself.
+- Trust only a completed v1.4 record no older than 30 hours, with expected/read counts and no incomplete indication. `PASS` means the last scan found no covered findings; `FINDINGS` means inspect details; `INCOMPLETE`, `FAILED`, `RUNNING`, stale, missing or inaccessible means unverified. Read-only work is allowed; defer consequential writes until the relevant inputs can be verified. Ordinary writes are still governed by the charter, writer roles, and per-action verification. Bootstrap writes need explicit authorization and remain unverified until the first actual scan.
+- The validator writes a RUNNING record before scanning and a final status, timestamps, counts, findings, index status and path/hash manifest after. On a partial scan, it preserves the previous complete manifest and skips index regeneration. Compare with the previous complete scan to surface removed/moved candidates and changed/added paths. First run has no historical baseline. Only generated artifacts are rewritten; no user records are automatically repaired/deleted. A subsequent clean run is still not proof that there was no intervening violation; this is a latest snapshot, not an immutable history or a backup.
+- Schedule independent verification before morning rollover (see [operating guide](OPERATIONS.md)); a morning agent task reads the persisted result, does not replace it with its self-assessment. Lint is point-in-time structural verification, not proof that every rule was loaded, writes were authorized, or facts were correct. Use access control, versioned backups, and conformance tests for what lint cannot guarantee.
 
 ## 7. Quick-Start Trigger
 

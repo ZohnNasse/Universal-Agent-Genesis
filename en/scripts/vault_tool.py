@@ -6,7 +6,9 @@ LLM을 호출하지 않는 결정론적 도구다. 표준 라이브러리만 쓴
     python3 scripts/vault_tool.py detect <vault>           # 폴더 구조 감지, genesis.config.json 제안
     python3 scripts/vault_tool.py index  <vault>           # Regenerate Vault-Index.md
     python3 scripts/vault_tool.py index  <vault> --check   # Check freshness without writing
-    python3 scripts/vault_tool.py lint   <vault> [--json]  # 린트 (오류 시 종료 코드 1)
+    python3 scripts/vault_tool.py lint   <vault> [--json]  # lint (1 errors, 2 incomplete)
+    python3 scripts/vault_tool.py daily  <vault>           # independent daily validation
+    python3 scripts/vault_tool.py health <vault>           # read last result and freshness
 
 <vault> 는 마크다운 볼트 루트(e.g. 로컬로 동기화한 `Second Brain/`)다.
 폴더 이름이 기본값(00_Inbox, 03_Resources, Daily/YYYY/MM ...)과 달라도 자동으로 감지한다.
@@ -17,18 +19,23 @@ from __future__ import annotations
 
 import argparse
 import json
+import hashlib
+import tempfile
 import os
 import re
 import sys
 import unicodedata
 from dataclasses import dataclass, asdict, field
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_DIR = REPO_ROOT / "schemas"
 
 VAULT_INDEX = "Vault-Index.md"
+HEALTH_FILE = "Genesis-Health.md"
+HEALTH_MARKER = "<!-- generated: Genesis v1.4 health; do not edit -->"
+VERSION = "1.4"
 VAULT_CONFIG = "genesis.config.json"
 GENERATED_MARKER = "<!-- generated: scripts/vault_tool.py index — do not edit directly -->"
 GAS_MARKER_PREFIX = "<!-- generated: scripts/gas/VaultTool.gs"
@@ -92,11 +99,15 @@ def normalize_name(stem: str) -> str:
 
 def iter_docs(vault: Path) -> list[Path]:
     docs = []
-    for dirpath, dirnames, filenames in os.walk(vault):
+    def raise_scan_error(error):
+        raise error
+    for dirpath, dirnames, filenames in os.walk(vault, onerror=raise_scan_error):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
         for fn in sorted(filenames):
             if fn.endswith(".md") and not fn.startswith("."):
-                docs.append(Path(dirpath) / fn)
+                path = Path(dirpath) / fn
+                if path != vault / HEALTH_FILE:
+                    docs.append(path)
     return docs
 
 
@@ -105,7 +116,9 @@ def rel(vault: Path, path: Path) -> str:
 
 
 def read(path: Path) -> str:
-    return path.read_text(encoding="utf-8", errors="replace")
+    if path.is_symlink():
+        raise OSError("Symlink document: not read")
+    return path.read_text(encoding="utf-8")
 
 
 @dataclass
@@ -304,7 +317,7 @@ def parse_ledger(text: str, done_marker: str) -> list[tuple[str, bool]]:
     return rows
 
 
-def lint(vault: Path) -> list[Finding]:
+def lint(vault: Path, audit: dict | None = None) -> list[Finding]:
     findings: list[Finding] = []
     add = lambda c, lv, p, m: findings.append(Finding(c, lv, p, m))  # noqa: E731
 
@@ -314,7 +327,22 @@ def lint(vault: Path) -> list[Finding]:
     docs = iter_docs(vault)
     by_rel = {rel(vault, d): d for d in docs}
     rels = set(by_rel)
-    texts = {r: read(p) for r, p in by_rel.items()}
+    texts = {}
+    unread = []
+    for r, p in by_rel.items():
+        try:
+            texts[r] = read(p)
+        except (OSError, UnicodeError):
+            unread.append(r)
+            add("READ_INCOMPLETE", "warning", r, "Document could not be read; dependent checks are incomplete.")
+    if audit is not None:
+        audit.update(expected=len(docs) - int(VAULT_INDEX in by_rel),
+                     read=sum(r != VAULT_INDEX for r in texts),
+                     incomplete=bool(unread) or len(docs) != len(by_rel),
+                     manifest={r[:-3]: hashlib.sha256(t.encode("utf-8")).hexdigest()
+                               for r, t in texts.items() if r != VAULT_INDEX})
+    if len(docs) != len(by_rel):
+        add("READ_INCOMPLETE", "warning", "(vault)", "Ambiguous normalized paths; scan not complete.")
     stems: dict[str, list[str]] = {}
     for r in by_rel:
         stems.setdefault(nfc(Path(r).stem), []).append(r)
@@ -365,7 +393,7 @@ def lint(vault: Path) -> list[Finding]:
                 add("FOLDER_INDEX_MISSING", "error", other, f"Document is missing from folder index {r}.")
 
     # ORPHAN
-    for r, n in incoming.items():
+    for r, n in incoming.items() if not unread and len(docs) == len(by_rel) else []:
         stem = nfc(Path(r).stem)
         if n or r.startswith(daily_dir + "/") or stem in CORE_STEMS or FOLDER_INDEX_RE.search(stem):
             continue
@@ -397,7 +425,7 @@ def lint(vault: Path) -> list[Finding]:
     fin_path = resolve_doc(tc["ledgers"]["finished"], layout, rels, ledger_cfg.get("finished"))
     ledger_codes: dict[str, list[tuple[str, bool]]] = {}
     for path in (open_path, fin_path):
-        if not path:
+        if not path or path not in texts:
             continue
         for code, done in parse_ledger(texts[path], done_marker):
             ledger_codes.setdefault(code, []).append((path, done))
@@ -406,13 +434,15 @@ def lint(vault: Path) -> list[Finding]:
     for code, places in ledger_codes.items():
         if len(places) > 1 and len({p for p, _ in places}) == 1:
             add("TASKCODE_DUP", "error", places[0][0], f"Duplicate code: {code}")
-    if open_path and search_re:
+    if open_path in texts and (fin_path is None or fin_path in texts) and search_re:
         known = set(ledger_codes)
         for r in daily_files:
+            if r not in texts:
+                continue
             for code in sorted(set(search_re.findall(texts[r]))):
                 if code not in known:
                     add("TASKCODE_UNREGISTERED", "error", r, f"Code not in ledger: {code}")
-        if daily_files:
+        if daily_files and max(daily_files, key=lambda p: Path(p).stem) in texts:
             latest = max(daily_files, key=lambda p: Path(p).stem)
             latest_text = texts[latest]
             for code, places in ledger_codes.items():
@@ -425,7 +455,7 @@ def lint(vault: Path) -> list[Finding]:
     # PROCEDURE_FIELDS
     pb = load_schema("procedure-block.json")
     proc_path = resolve_doc(pb["file"], layout, rels, cfg.get("procedure_file"))
-    if proc_path:
+    if proc_path in texts:
         blocks = re.split(r"(?m)^(?=" + re.escape(pb["block_heading_prefix"]) + ")", texts[proc_path])
         for block in blocks:
             if not block.startswith(pb["block_heading_prefix"]):
@@ -440,8 +470,8 @@ def lint(vault: Path) -> list[Finding]:
     target = vault / VAULT_INDEX
     if not target.exists():
         add("INDEX_STALE", "error", VAULT_INDEX, "Vault-Index is missing. Run `index`.")
-    else:
-        current = read(target)
+    elif VAULT_INDEX in texts:
+        current = texts[VAULT_INDEX]
         if current.startswith(GAS_MARKER_PREFIX):
             pass  # 구글 드라이브의 VaultTool.gs 가 관리하는 인덱스. 최신 여부는 그쪽 runLint 가 본다.
         elif current.startswith(FALLBACK_MARKER_PREFIX):
@@ -469,7 +499,142 @@ def cmd_lint(vault: Path, as_json: bool) -> int:
             mark = "E" if f.level == "error" else "W"
             print(f"[{mark}] {f.code:<22} {f.path}: {f.message}")
         print(f"\n{errors} errors, {warnings} warnings")
-    return 1 if errors else 0
+    return 2 if any(f.code == "READ_INCOMPLETE" for f in findings) else (1 if errors else 0)
+
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def write_atomic(path: Path, text: str):
+    """Replace generated state atomically; the temp name is excluded from scans."""
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent,
+                                     prefix=".genesis-", delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def load_health(vault: Path) -> dict:
+    path = vault / HEALTH_FILE
+    if path.is_symlink():
+        raise ValueError("Genesis-Health is a symlink; refusing overwrite.")
+    if not path.exists():
+        return {}
+    text = read(path)
+    if not text.startswith(HEALTH_MARKER + "\n"):
+        raise ValueError("Genesis-Health exists without the generated marker; refusing overwrite.")
+    state = json.loads(text.split("\n", 1)[1])
+    if not isinstance(state, dict) or not isinstance(state.get("last_complete_manifest", {}), dict):
+        raise ValueError("Invalid generated health state")
+    return state
+
+
+def save_health(vault: Path, state: dict):
+    write_atomic(vault / HEALTH_FILE, HEALTH_MARKER + "\n" +
+                 json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+
+
+def daily_job(vault: Path) -> int:
+    # OS lock is released even after a crash. The persistent lock file is not a document.
+    lock_path = vault / ".genesis-daily.lock"
+    if lock_path.is_symlink():
+        raise ValueError("Genesis lock is a symlink")
+    with lock_path.open("a+b") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                if lock.tell() == 0:
+                    lock.write(b"0")
+                    lock.flush()
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("Genesis daily job already running", file=sys.stderr)
+            return 2
+        previous = load_health(vault)
+        baseline = previous.get("last_complete_manifest", {})
+        state = {"version": VERSION, "status": "RUNNING", "started_at": utc_now(),
+                 "last_complete_at": previous.get("last_complete_at"),
+                 "last_complete_manifest": baseline, "index_status": "NOT_RUN"}
+        save_health(vault, state)
+        audit = {}
+        try:
+            findings = lint(vault, audit)
+            incomplete = audit["incomplete"]
+            manifest = audit["manifest"]
+            if not incomplete:
+                current_paths = {rel(vault, d)[:-3] for d in iter_docs(vault)
+                                 if rel(vault, d) != VAULT_INDEX}
+                if current_paths != set(manifest):
+                    incomplete = True
+                    findings.append(Finding("READ_INCOMPLETE", "warning", "(vault)", "Document list changed during the scan; retry."))
+            if not incomplete:
+                for required in ("genesis", "Routing-Table"):
+                    if required not in manifest:
+                        findings.append(Finding("CORE_MISSING", "error", required, "Required seed or router is absent."))
+            state.update(documents_expected=audit["expected"], documents_read=audit["read"])
+            if not incomplete:
+                removed = sorted(set(baseline) - set(manifest))
+                changed = sorted(k for k in baseline.keys() & manifest.keys() if baseline[k] != manifest[k])
+                added = sorted(set(manifest) - set(baseline))
+                for path in removed:
+                    findings.append(Finding("DOCUMENT_REMOVED", "warning", path, "Previously scanned document is absent; may have been moved or deleted."))
+                state["changes"] = {"added": added, "changed": changed, "removed": removed}
+                state.update(errors=sum(f.level == "error" for f in findings),
+                             warnings=sum(f.level == "warning" for f in findings),
+                             findings=[asdict(f) for f in findings])
+                expected = build_index(vault)
+                target = vault / VAULT_INDEX
+                current = read(target) if target.exists() else None
+                if current != expected:
+                    write_atomic(target, expected)
+                    state["index_status"] = "REGENERATED"
+                else:
+                    state["index_status"] = "UNCHANGED"
+                state.update(last_complete_manifest=manifest, last_complete_at=utc_now())
+            else:
+                state["index_status"] = "SKIPPED_INCOMPLETE"
+            state.update(status="INCOMPLETE" if incomplete else ("FINDINGS" if findings else "PASS"),
+                         errors=sum(f.level == "error" for f in findings),
+                         warnings=sum(f.level == "warning" for f in findings),
+                         findings=[asdict(f) for f in findings])
+        except Exception as exc:
+            # Do not persist raw provider/OS exception text or a false green result.
+            state.update(status="FAILED", failure_type=type(exc).__name__)
+        state["finished_at"] = utc_now()
+        save_health(vault, state)
+        print(json.dumps({k: v for k, v in state.items() if k != "last_complete_manifest"},
+                         ensure_ascii=False, indent=2))
+        return 2 if state["status"] in ("INCOMPLETE", "FAILED") else (1 if state["status"] == "FINDINGS" else 0)
+
+
+def cmd_health(vault: Path, max_age_hours: float) -> int:
+    try:
+        state = load_health(vault)
+        stamp = state.get("finished_at", state.get("started_at"))
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds() / 3600
+        if state.get("version") != VERSION or age < 0 or age > max_age_hours:
+            status = "STALE"
+        else:
+            status = state.get("status", "UNKNOWN")
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        state, status = {}, "UNKNOWN"
+    print(json.dumps({"health": status, **{k: v for k, v in state.items()
+                     if k not in ("last_complete_manifest", "status")}}, ensure_ascii=False, indent=2))
+    return 0 if status == "PASS" else (1 if status == "FINDINGS" else 2)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -483,6 +648,11 @@ def main(argv: list[str] | None = None) -> int:
     p_lint = sub.add_parser("lint", help="Lint vault")
     p_lint.add_argument("vault", type=Path)
     p_lint.add_argument("--json", action="store_true")
+    p_daily = sub.add_parser("daily", help="Run independent lint, index maintenance and persist health")
+    p_daily.add_argument("vault", type=Path)
+    p_health = sub.add_parser("health", help="Read persisted health and check its age")
+    p_health.add_argument("vault", type=Path)
+    p_health.add_argument("--max-age-hours", type=float, default=30)
     args = ap.parse_args(argv)
 
     vault = args.vault.resolve()
@@ -493,6 +663,14 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_detect(vault)
     if args.cmd == "index":
         return cmd_index(vault, args.check)
+    if args.cmd == "daily":
+        try:
+            return daily_job(vault)
+        except (OSError, ValueError) as exc:
+            print("Genesis daily health unavailable: " + type(exc).__name__, file=sys.stderr)
+            return 2
+    if args.cmd == "health":
+        return cmd_health(vault, args.max_age_hours)
     return cmd_lint(vault, args.json)
 
 

@@ -10,3 +10,5 @@ Install one short loader in the platform's persistent instruction location so ne
 | chatgpt-project.md | ChatGPT project or custom instructions |
 | scheduled-task.md | Before each scheduled prompt |
 | SKILL.md | Skills folder of a compatible agent |
+
+For v1.4, use the same loader for native Gemini/Claude skills where supported. Native skill selection is conditional, and credentials, storage access and the scheduled validator must be configured separately. See the seed section 6.8.

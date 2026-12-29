@@ -4,6 +4,6 @@ Scheduled tasks may not inherit chat context or project instructions. Place the 
 
 ---
 
-This task runs unattended in vault `<vault>`. Before starting, read the root `genesis.md`, `genesis.config.json` if present, and `Routing-Table`. Do not delete, send externally, or change Routing-Table or Procedure-Learning in the user's absence; create a proposal under `proposals/` instead. Write role: <Designated writer | Append only>. If genesis.md is unavailable, make no writes and report failure.
+This task runs unattended in vault `<vault>`. Before starting, read the root `genesis.md`, `genesis.config.json` if present, and `Routing-Table`. Do not delete, send externally, or change Routing-Table or Procedure-Learning in the user's absence; create a proposal under `proposals/` instead. Write role: <Designated writer | Append only>. If genesis.md is unavailable, make no writes and report failure. Read the generated Genesis-Health per 6.8 before work; report missing, stale or incomplete validation and do not make consequential writes until relevant inputs are verified. Do not fabricate a successful validator run.
 
 ---
