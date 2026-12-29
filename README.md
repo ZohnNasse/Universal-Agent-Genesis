@@ -180,3 +180,5 @@ MIT License, as declared in the original repository README. The English edition 
 ## 5. 라이선스
 
 MIT License — 누구나 자유롭게 복제, 수정 및 자신의 세컨드 브레인 볼트에 맞게 커스터마이징할 수 있습니다.
+
+저장소 어댑터 시드 / Storage adapter seed: [SA-1](adapters/STORAGE_SEED.md) · [English](en/adapters/STORAGE_SEED.md). 공급자 프로필은 실연동 검증을 의미하지 않는다.

@@ -85,3 +85,5 @@ Migration: backup source ledgers. Run registryMigrationPlan or local migration-p
 Synthetic local benchmark: 100,000 tasks / 120 months, 402 generated documents, 5 document reads for a bounded 10-result page; query machine input 141,450 bytes, response JSON 2,164 bytes. This is not live Drive latency or model token usage. Current validation scans the full registry; unchanged chunks are not rewritten. Google Docs size, scheduler quotas and real-world long-duration behavior still need validation. Obsolete derived chunks are excluded by manifest and not auto-deleted. See LIVE_TEST_TASK_REGISTRY.md.
 
 Completed tasks can be paged with query action=finished. TaskRegistry internals are excluded from the general Vault-Index and persisted general health manifest; their own audit and generated views cover these documents.
+
+Storage bootstrap: see adapters/STORAGE_SEED.md (SA-1). Save Storage-Profile JSON and enable storage_profile_required in runtime config. Verify actual roots/permissions/runner separately; profile syntax alone does not verify access.

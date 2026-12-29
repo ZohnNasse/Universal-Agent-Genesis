@@ -26,6 +26,7 @@ import re
 import sys
 import subprocess
 import unicodedata
+import storage_profile
 from dataclasses import dataclass, asdict, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -54,7 +55,7 @@ ROLE_WORDS = {
 DAILY_LAYOUTS = ("YYYY/MM", "YYYY-MM", "flat")
 
 CORE_STEMS = {
-    "README", "Routing-Table", "Vault-Index", "TaskCodes", "FinishedTasks",
+    "README", "Routing-Table", "Vault-Index", "TaskCodes", "FinishedTasks", "Storage-Profile",
     "Procedure-Learning", "Failure-Prevention-Ledger", "genesis", "index", "Dashboard",
 }
 SKIP_DIRS = {".git", ".obsidian", ".trash", "node_modules", "_agent-log"}
@@ -345,7 +346,24 @@ def lint(vault: Path, audit: dict | None = None) -> list[Finding]:
     if len(docs) != len(by_rel):
         add("READ_INCOMPLETE", "warning", "(vault)", "Ambiguous normalized paths; scan not complete.")
     scan_complete = not unread and len(docs) == len(by_rel)
+    profile_path="Storage-Profile.md"
+    if profile_path in texts:
+        try:
+            profile=json.loads(texts[profile_path])
+            for issue in storage_profile.validate(profile, layout.dirs, layout.daily_layout):
+                add("STORAGE_PROFILE", "error", profile_path, issue)
+        except (ValueError, TypeError):
+            add("STORAGE_PROFILE", "error", profile_path, "Profile is not valid SA-1 JSON")
+    elif cfg.get("storage_profile_required") and profile_path not in rels:
+        add("STORAGE_PROFILE", "error", profile_path, "Required storage profile is absent")
     registry_prefix = layout.dirs["resources"] + "/TaskRegistry/"
+    if profile_path in texts and registry_prefix+"Registry-Header.md" in texts:
+        try:
+            prof=json.loads(texts[profile_path]);head=json.loads(texts[registry_prefix+"Registry-Header.md"])
+            if prof.get("writer",{}).get("id")!=head.get("writer"):
+                add("STORAGE_PROFILE","error",profile_path,"Storage profile and TaskRegistry writer differ")
+        except (ValueError,TypeError,AttributeError):
+            pass  # invalid profile/header separately reported
     registry_present = any(r.startswith(registry_prefix) for r in rels)
     permanent = cfg.get("task_registry", {}).get("mode") == "permanent"
     registry_tasks = None

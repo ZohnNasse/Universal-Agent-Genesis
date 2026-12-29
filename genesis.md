@@ -19,9 +19,13 @@
 | **TASK_REMIND** (할일·일정 등록) | `calendar:create_event`, `tasks_tool_agent:create_task` | Calendar / Tasks MCP 또는 볼트 내 `TaskRegistry` | 로컬 리마인더 CLI 또는 TaskRegistry CLI |
 | **CRON_REGISTER** (정기 자동화) | `schedules:create_time_based` | Google Apps Script 트리거 / 웹훅 | OS `crontab -e` 또는 macOS `launchd` (`plist`) |
 
+### 1.1 저장소 어댑터 시드 (SA-1)
+
+저장소 선택은 모델과 독립이다. 최초 설치·연결 변경 시 `adapters/STORAGE_SEED.md`를 읽는다(이 단일 seed만 있다면 이 절을 최소 규격으로 적용). 사용자가 지정한 루트를 확인하고 기존 UUID·레이아웃을 보존한다. 모든 목록 페이지와 본문 전체를 확인해 조회 전용·제안 전용·검증된 일반 문서 writer·코어 관리 writer를 실제 성공 결과로 구분한다. 모델 이름으로 도구나 스케줄을 추측하지 않는다. 승인된 테스트 위치에서만 쓰기 검증. `schemas/storage-profile.json` 규격의 순수 JSON `Storage-Profile` 정본 하나를 저장하고 실행 설정의 dirs/daily_layout과 일치시키며 storage_profile_required:true를 기록한다. 권한은 각 세션에서 확인한다. 단일 writer가 기본이고 원장·생성물은 검증 스크립트에서만 작성한다. Google Docs는 기존 GAS writer, Markdown 저장소는 검증된 로컬/동기화 writer 또는 별도 런타임을 사용한다. 읽기 전용 연결은 활용하되 검증된 자동화라고 부르지 않는다. 다른 저장소로 임의 복사하지 않는다.
+
 ## 2. 초기 진입 및 부트스트래핑 프로토콜 (Phase 1 — Vault & Identity Genesis)
 
-에이전트가 이 지침서를 최초로 읽었을 때 연결된 저장소(구글 드라이브 또는 로컬 루트)에 `Vault-Index`와 `Routing-Table`이 존재하는지 먼저 확인한다(`VAULT_SCAN`).
+에이전트가 이 지침서를 최초로 읽었을 때 SA-1에서 확인한 연결 저장소 루트에 `Vault-Index`와 `Routing-Table`이 존재하는지 먼저 확인한다(`VAULT_SCAN`).
 
 - **이미 존재하는 경우** — 독립 검사기와 최신 검사 기록을 확인(6.8)한 뒤 **제3장(상시 라우터 모드)**으로 진입한다. 기존 볼트를 재초기화하거나 정기 잡이 있다고 추측하지 않는다.
 - **존재하지 않는 경우(최초 투입)** — 아래 **Step 1 ~ Step 4 부트스트래핑 절차**를 순서대로 실행한다.
@@ -55,9 +59,9 @@
 - `04_Archive/` — 완료된 프로젝트, 과거 연월별 발송 문서, 문서 양식 보관소
 - `Daily/` — 연/월(`Daily/YYYY/MM/YYYY-MM-DD`) 구조의 일일 GTD 실행 노트
 
-### Step 3. 코어 시스템 문서 7종 초기화
+### Step 3. 코어 시스템 문서 및 저장 프로필 초기화
 
-폴더 생성이 끝나면 아래 7개의 핵심 시스템 문서를 생성한다(`DOC_WRITE`).
+폴더 생성이 끝나면 아래 핵심 시스템 문서를 초기화한다(`DOC_WRITE`).
 
 1. `README` — 볼트 전체 구조 안내, Step 1에서 확립한 사용자·페르소나·관계 헌장, 쓰기 전 4단계 원칙, 프로토콜 인장(Seal) 정의
 2. `Routing-Table` — 최상단 인텐트 디스패처 매핑 테이블(제3장 기본 템플릿 적용)
@@ -66,6 +70,8 @@
 5. `TaskRegistry/ActiveTasks` 및 키워드 검색 목록 — 스크립트 생성물, 직접 수정 금지.
 6. `03_Resources/업무-규칙/절차-학습` — 에이전트가 학습한 업무 절차(`## 트리거` 블록)를 누적하는 단일 정본 파일
 7. `03_Resources/업무-규칙/실패-회피-원장` — 오류 원인, 사용자 교정 사항, 재발 방지 제약 조건을 기록하는 원장
+
+8. `Storage-Profile` — SA-1에서 확인한 루트·저장 표현·경로·단일 writer·검사기 설정의 정본. 기존 볼트는 프로필 추가만을 이유로 재생성하지 않는다.
 
 ### Step 4. 매일 아침 GTD 데일리 노트 크론잡(스케줄러) 등록 지원
 

@@ -13,3 +13,5 @@ Before reading or writing the vault (`<vault>`):
 7. At vault session entry and before consequential writes, read generated `Genesis-Health` / `Genesis-Health.md` and apply 6.8. Never edit it or infer working automation from an index marker; report missing, stale or incomplete validation.
 
 If Procedure-Learning has a registered process, follow it rather than inventing another. If reality differs, report the difference before proceeding.
+
+At session entry, resolve the same vault using Storage-Profile (if present); recheck this session’s actual capabilities. Load STORAGE_SEED.md for first bootstrap or connection changes only. Registry authority requires actual writer/script permissions.

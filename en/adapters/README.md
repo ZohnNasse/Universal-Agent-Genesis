@@ -12,3 +12,5 @@ Install one short loader in the platform's persistent instruction location so ne
 | SKILL.md | Skills folder of a compatible agent |
 
 For v1.4, use the same loader for native Gemini/Claude skills where supported. Native skill selection is conditional, and credentials, storage access and the scheduled validator must be configured separately. See the seed section 6.8.
+
+Storage bootstrap: [STORAGE_SEED.md](STORAGE_SEED.md) is provider-neutral and uses observed connector capabilities. Storage-Profile is the stable vault contract; no unsupported API or execution capability is implied.

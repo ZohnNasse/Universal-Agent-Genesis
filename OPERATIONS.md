@@ -113,3 +113,5 @@ Apps Script 실행 창/반환값에서 결과를 확인한다. 사용자 승인 
 실증 절차는 `LIVE_TEST_TASK_REGISTRY.md`를 참고한다.
 
 완료 업무는 query action=finished로 페이지 조회한다. TaskRegistry 내부 문서는 일반 Vault-Index와 일반 health 문서의 경로 목록에서 제외하고 전용 감사 앵커와 색인이 검사한다.
+
+저장소 부트스트랩: adapters/STORAGE_SEED.md(SA-1)를 사용한다. Storage-Profile 순수 JSON 및 storage_profile_required 실행 설정을 기록한다. 실제 루트·권한·실행기는 별도 실증하며 프로필 형식 검증은 실제 연결 검증이 아니다.

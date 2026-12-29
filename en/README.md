@@ -48,3 +48,5 @@ A separate scheduled script handles deterministic indexing, lint, and the genera
 - [tests/scenarios.md](tests/scenarios.md): agent acceptance tests
 
 The English enforcement scripts share the v1.4 health and validation behavior while retaining English structural labels. User-facing diagnostic messages are localized; some source comments and compatibility aliases remain in Korean. The Korean canonical edition is maintained in parallel; existing stored records and their schema are untouched. Repository README declares MIT licensing; this edition is a translation and adaptation, not a replacement for the Korean source.
+
+Storage adapter seed: [SA-1](adapters/STORAGE_SEED.md). Provider templates do not imply live connector verification.

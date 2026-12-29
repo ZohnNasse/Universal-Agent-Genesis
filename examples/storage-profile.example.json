@@ -1,0 +1,25 @@
+{
+  "schema": "SA-1",
+  "vault_id": "00000000-0000-4000-8000-000000000001",
+  "provider": "google_drive",
+  "root_ref": "EXAMPLE_ONLY_REPLACE_WITH_VERIFIED_FOLDER_ID",
+  "representation": "google_docs",
+  "dirs": {
+    "inbox": "00_Inbox",
+    "projects": "01_Projects",
+    "areas": "02_Areas",
+    "resources": "03_Resources",
+    "archive": "04_Archive",
+    "daily": "Daily"
+  },
+  "daily_layout": "YYYY/MM",
+  "writer": {
+    "policy": "single_writer",
+    "id": "controller"
+  },
+  "validator": {
+    "kind": "unconfigured",
+    "binding": null,
+    "timezone": "Asia/Seoul"
+  }
+}

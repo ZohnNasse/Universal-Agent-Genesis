@@ -28,7 +28,7 @@ var ROLES = ['inbox', 'projects', 'areas', 'resources', 'archive', 'daily'];
 var DEFAULT_DIRS = { inbox: '00_Inbox', projects: '01_Projects', areas: '02_Areas', resources: '03_Resources', archive: '04_Archive', daily: 'Daily' };
 var ROLE_WORDS = { inbox: 'inbox', projects: 'projects?', areas: 'areas?', resources: 'resources?', archive: 'archives?', daily: 'daily(\\s*notes?)?' };
 var SKIP_FOLDERS = { '.git': 1, '.obsidian': 1, '.trash': 1, '_agent-log': 1 };
-var CORE_STEMS = { 'README': 1, 'Routing-Table': 1, 'Vault-Index': 1, 'TaskCodes': 1, 'FinishedTasks': 1, '절차-학습': 1, '실패-회피-원장': 1, 'genesis': 1, 'index': 1, 'Dashboard': 1 };
+var CORE_STEMS = { 'README': 1, 'Routing-Table': 1, 'Vault-Index': 1, 'TaskCodes': 1, 'FinishedTasks': 1, 'Storage-Profile': 1, '절차-학습': 1, '실패-회피-원장': 1, 'genesis': 1, 'index': 1, 'Dashboard': 1 };
 var TEMP_COPY_RE = /([-_ ](temp|tmp|new|backup|bak|old|copy)|사본|복사본|중복구버전)$/i;
 var FOLDER_INDEX_RE = /(-Index|인덱스)$/;
 var WIKILINK_RE = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g;
@@ -177,9 +177,17 @@ function lintCore_(paths, texts, layout, indexText, config, partial, unread, ind
   config = config || {};
   var findings = [];
   function add(code, level, path, msg) { findings.push({ code: code, level: level, path: path, message: msg }); }
+  if(texts['Storage-Profile']!==undefined){
+    try{storageProfileIssues_(JSON.parse(texts['Storage-Profile']),layout.dirs,layout.daily_layout).forEach(function(msg){add('STORAGE_PROFILE','error','Storage-Profile',msg);});}
+    catch(e){add('STORAGE_PROFILE','error','Storage-Profile','Profile is not valid SA-1 JSON');}
+  }else if(config.storage_profile_required && paths.indexOf('Storage-Profile')<0&&!incomplete)add('STORAGE_PROFILE','error','Storage-Profile','Required storage profile is absent');
   var registryPrefix = layout.dirs.resources + '/TaskRegistry/';
   var registryFiles = Object.create(null);
   Object.keys(texts).forEach(function(p){if(p.indexOf(registryPrefix)===0)registryFiles[p.slice(registryPrefix.length)]=texts[p];});
+  if(texts['Storage-Profile']!==undefined&&registryFiles['Registry-Header']!==undefined){
+    try{if(JSON.parse(texts['Storage-Profile']).writer.id!==JSON.parse(registryFiles['Registry-Header']).writer)add('STORAGE_PROFILE','error','Storage-Profile','Storage profile and TaskRegistry writer differ');}
+    catch(e){} // invalid profile/header separately reported
+  }
   var registryPresent = paths.some(function(p){return p.indexOf(registryPrefix)===0;});
   var permanent = !!(config.task_registry && config.task_registry.mode === 'permanent');
   var registryState = null;
@@ -469,7 +477,12 @@ function lint_(audit) {
     audit.manifest = Object.create(null);
     if (!audit.incomplete) Object.keys(texts).forEach(function (p) { audit.manifest[p] = digest_(texts[p]); });
   }
-  return lintCore_(paths, texts, layout, indexText, config_(), partial, unread, indexUnread);
+  var result=lintCore_(paths, texts, layout, indexText, config_(), partial, unread, indexUnread);
+  if(texts['Storage-Profile']!==undefined){
+    try{var profile=JSON.parse(texts['Storage-Profile']);if(profile.provider!=='google_drive'||String(profile.root_ref)!==String(props_().getProperty('SECOND_BRAIN_FOLDER_ID')))result.push({code:'STORAGE_PROFILE',level:'error',path:'Storage-Profile',message:'Profile root does not match actual Drive runner root'});}
+    catch(e){} // structural issue already reported
+  }
+  return result;
 }
 
 function formatReport_(findings, indexResult) {
@@ -911,3 +924,24 @@ function registryRollover(request){var r=registryRequest_(request);return regist
   var doc=DocumentApp.create(d),id=doc.getId();doc.getBody().setText(plan.body);doc.saveAndClose();DriveApp.getFileById(id).moveTo(f);
   return {created:true,path:parts.join('/')+'/'+d,open_count:plan.count,revision:plan.revision};
 });}
+
+function storageProfileIssues_(p,dirs,layout){
+  var out=[],roles=['inbox','projects','areas','resources','archive','daily'];
+  function keys(o,k){return o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join('|')===k.slice().sort().join('|');}
+  function text(x,n){return typeof x==='string'&&x.trim().length>0&&x.length<=n;}
+  if(!keys(p,['schema','vault_id','provider','root_ref','representation','dirs','daily_layout','writer','validator']))return ['Profile must contain exactly the SA-1 fields'];
+  if(p.schema!=='SA-1')out.push('Unsupported storage schema');
+  if(typeof p.vault_id!=='string'||!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(p.vault_id))out.push('Invalid vault UUID');
+  if(['google_drive','onedrive','dropbox','box','icloud_drive','local','other'].indexOf(p.provider)<0)out.push('Unknown provider');
+  if(!text(p.root_ref,512)||p.root_ref.indexOf('EXAMPLE_ONLY')===0)out.push('Verified root reference required');
+  if(['google_docs','markdown_text'].indexOf(p.representation)<0)out.push('Unknown representation');
+  if(p.representation==='google_docs'&&p.provider!=='google_drive')out.push('Native Google Docs mode requires Google Drive');
+  if(!keys(p.dirs,roles))out.push('Six directory roles required');
+  else {var seen=Object.create(null);roles.forEach(function(k){var v=p.dirs[k];if(!text(v,120)||v.charAt(0)==='.'||v.indexOf('/')>=0||v.indexOf('\\')>=0||/[\x00-\x1f]/.test(v)){out.push('Invalid directory role: '+k);return;}var n=v.normalize('NFC').toLowerCase();if(seen[n])out.push('Duplicate directory role: '+k);seen[n]=true;});if(dirs&&roles.some(function(k){return p.dirs[k]!==dirs[k];}))out.push('Storage profile and runtime directory mapping differ');}
+  if(['YYYY/MM','YYYY-MM','flat'].indexOf(p.daily_layout)<0)out.push('Unknown daily layout');
+  if(layout&&p.daily_layout!==layout)out.push('Storage profile and runtime daily layout differ');
+  var w=p.writer;if(!keys(w,['policy','id'])||w.policy!=='single_writer'||!text(w.id,100))out.push('Single designated writer required');
+  var v=p.validator;if(!keys(v,['kind','binding','timezone'])||['google_apps_script','local_node_python','unconfigured'].indexOf(v.kind)<0)out.push('Invalid validator configuration');
+  else {if(v.timezone!==null&&!text(v.timezone,80))out.push('Invalid timezone');if(v.kind==='unconfigured'){if(v.binding!==null)out.push('Unconfigured validator must not claim a binding');}else if(!text(v.binding,512)||!text(v.timezone,80))out.push('Configured validator needs binding and timezone');if(v.kind==='google_apps_script'&&(p.provider!=='google_drive'||p.representation!=='google_docs'))out.push('Current GAS registry writer requires native Docs');if(v.kind==='local_node_python'&&p.representation!=='markdown_text')out.push('Local writer requires hydrated Markdown/text files');}
+  return out;
+}

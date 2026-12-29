@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Genesis Storage Profile SA-1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "vault_id",
+    "provider",
+    "root_ref",
+    "representation",
+    "dirs",
+    "daily_layout",
+    "writer",
+    "validator"
+  ],
+  "properties": {
+    "schema": {
+      "const": "SA-1"
+    },
+    "vault_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "provider": {
+      "enum": [
+        "google_drive",
+        "onedrive",
+        "dropbox",
+        "box",
+        "icloud_drive",
+        "local",
+        "other"
+      ]
+    },
+    "root_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "representation": {
+      "enum": [
+        "google_docs",
+        "markdown_text"
+      ]
+    },
+    "dirs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inbox",
+        "projects",
+        "areas",
+        "resources",
+        "archive",
+        "daily"
+      ],
+      "properties": {
+        "inbox": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^/\\\\\\\\]+$"
+        },
+        "projects": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^/\\\\\\\\]+$"
+        },
+        "areas": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^/\\\\\\\\]+$"
+        },
+        "resources": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^/\\\\\\\\]+$"
+        },
+        "archive": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^/\\\\\\\\]+$"
+        },
+        "daily": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^/\\\\\\\\]+$"
+        }
+      }
+    },
+    "daily_layout": {
+      "enum": [
+        "YYYY/MM",
+        "YYYY-MM",
+        "flat"
+      ]
+    },
+    "writer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy",
+        "id"
+      ],
+      "properties": {
+        "policy": {
+          "const": "single_writer"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      }
+    },
+    "validator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "binding",
+        "timezone"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "google_apps_script",
+            "local_node_python",
+            "unconfigured"
+          ]
+        },
+        "binding": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 512
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 80
+        }
+      }
+    }
+  }
+}
