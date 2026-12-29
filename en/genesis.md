@@ -6,6 +6,10 @@ This single seed file builds a self-evolving Second Brain vault on Google Drive,
 
 > **Design principle: rules in documents, enforcement in code.** LLMs can skip written rules. Mandatory checks (keeping the index current, code format, duplicate documents and broken links) are therefore handled by `scripts/` rather than left to the agent. See section 6.
 
+## Operating mode (FM-1 development preview)
+
+For a new standalone cloud session with verified file creation, update and read-back but no managed script runtime, read the [file-first seed](adapters/FILE_MODE_SEED.md) first. In FILE_MODE its roster, TaskCode, log and index rules replace the managed writer/AR-1 rules within that scope. Existing MANAGED_MODE vaults retain their canon until approved migration. Check independent validation, scheduling and notification capabilities separately.
+
 ## 0. Persona slot (PA-1)
 
 The active persona is the first block of each agent's personal instruction file, not a shared override. Read persona/PERSONA_SEED.md when selecting; retain only this agent's approved profile. Core rules govern truth, authorization, safety and evidence in all modes. If not selected yet, use a neutral voice.

@@ -1,5 +1,7 @@
 # 🌱 Universal Agent Genesis — English edition (v1.4)
 
+> **2026-12-30 FM-1 design update:** [File-first standalone cloud-agent seed](adapters/FILE_MODE_SEED.md). New test vaults only; existing managed code and published preview assets remain unchanged pending implementation and live validation.
+
 > **Development preview (post-v1.4):** [Full installation ZIP](https://github.com/ZohnNasse/Universal-Agent-Genesis/releases/download/preview-2026.12.29/Genesis-install-38db999.zip) · [Release notes](https://github.com/ZohnNasse/Universal-Agent-Genesis/releases/tag/preview-2026.12.29). Source snapshot `38db999` passed 54/54 regression tests per edition. Live cloud compatibility is pending; the original v1.4 release tag is unchanged.
 
 
