@@ -1,9 +1,9 @@
 # 🌱 Universal Agent Genesis
 
-> **Unreleased core preview / 차기 코어 개발판:** 영구 TaskCode 원장, 키워드 조회, 이월, 이관. OPERATIONS.md 및 LIVE_TEST_TASK_REGISTRY.md 참고. 기존 v1.4 태그 보존, 클라우드 실증 대기.
+> **Development preview / 개발 프리뷰:** post-v1.4, source snapshot `38db999`. Permanent TaskCodes, agent identity, storage adapters, personas, follow-ups and long-task watchdogs. Live cloud verification is pending; the original v1.4 tag is unchanged.
 
 
-**Version: v1.4 (English and Korean editions)**
+**Current distribution: development preview (English and Korean editions) · [Release notes](https://github.com/ZohnNasse/Universal-Agent-Genesis/releases/tag/preview-2026.12.29)**
 
 [English](#english) · [한국어](#korean)
 
@@ -12,6 +12,17 @@
 **One Markdown seed. A persistent, user-owned second brain for compatible AI agents across cloud chats and local coding environments.**
 
 Genesis combines PARA, GTD and a feedback-driven LLM Wiki in a model-agnostic operating protocol. It is not a hosted memory service or a new model. It uses the storage you connect, with the read/write permissions you grant.
+
+## Download and install
+
+| Download | Who should use it | How to apply |
+| --- | --- | --- |
+| [Full installation ZIP](https://github.com/ZohnNasse/Universal-Agent-Genesis/releases/download/preview-2026.12.29/Genesis-install-38db999.zip) | Local agents, or users setting up the enforcement scripts | Extract the archive, choose one language edition, and follow its `genesis.md` and `OPERATIONS.md`. |
+| [Cloud-chat seed TXT (Korean)](https://github.com/ZohnNasse/Universal-Agent-Genesis/releases/download/preview-2026.12.29/Genesis-chat-seed-38db999.txt) | Gemini or other chat sessions that cannot fetch GitHub or extract ZIP files | Download the TXT and attach it directly to the chat. It includes 15 source documents with their original paths. |
+
+Both files are available in [GitHub Releases](https://github.com/ZohnNasse/Universal-Agent-Genesis/releases/tag/preview-2026.12.29) and correspond to commit `38db999`. The TXT is a consolidated reference, not an installer. Uploading it does not install scripts, grant storage access, or schedule jobs. Use the ZIP for scripts and English instructions; preserve existing vault data, agent identities and persona settings. The release notes include SHA-256 checksums.
+
+**Suggested prompt for an existing vault:** Read the attached Genesis seed and inspect my connected vault. Preserve existing data and identities; report the current configuration and any required changes. Only claim capabilities after actual verification.
 
 ## Choose your edition
 
@@ -25,12 +36,14 @@ For a new vault, use one edition only. For an existing Korean vault, retain the 
 ## 1. Design principles and features
 
 - **Model and platform agnostic.** Map six standard operations to available native tools in compatible cloud conversational agents (Gemini, Claude, ChatGPT, Grok) and local coding agents (Claude Code, Cursor, opencode, Goose).
-- **Minimal bootstrap.** Give the agent one seed file and answer three onboarding questions. It establishes a PARA folder structure and seven core system documents when the required storage permissions are available.
+- **Minimal bootstrap.** Connect storage, configure the vault and verification tools, then choose a named persona. Required capabilities are verified before setup is declared complete.
 - **Rule-first routing and anti-sycophancy.** Read the Routing-Table before acting. Check conflicting premises against existing evidence; do not silently overwrite records.
 - **Rules in documents, enforcement in code.** Deterministic scripts generate the Vault-Index and check format, duplicates, broken links and missing folder indexes. Changes to operating rules are proposed for human approval.
 - **Context engineering and long-running workflows.** Context Hub retrieves authoritative documents selectively and records practical annotations. Deep Agents uses checklists, file offloading, observation masking and generation-verification loops.
 - **Independent daily validation.** The script—not the chat model—maintains a timestamped health record, flags incomplete scans, and compares document paths and hashes to the previous complete scan.
-- **Optional communication styles.** The English edition offers user-configurable tone and presentation without changing evidence, verification or approval requirements.
+- **Personas (PA-1).** Six recommended presets, sixteen total, with user-chosen names and consistent profiles.
+- **Permanent TaskCodes and agent identity (AR-1).** Append-only task histories, bounded keyword retrieval, and non-reused agent numbers.
+- **Follow-ups and watchdogs (FP-1/LR-1).** Opt-in scheduled follow-up and long-task completion checks; actual scheduler and notification support must be verified.
 
 ## 2. Quick start
 
@@ -83,7 +96,7 @@ Independent scheduled script (no LLM)
 | [tests/scenarios.md](tests/scenarios.md) | Korean edition agent conformance scenarios |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 
-Both editions passed 37/37 Python tests, including Node-based Apps Script core parity and 17 mocked Drive/trigger assertions per edition. Normal fixtures have zero lint findings. Real Drive authorization, actual overnight scheduler execution, Windows locking and live cloud-agent onboarding have not been tested. See [operations and limitations](en/OPERATIONS.md).
+The release snapshot passed 54/54 regression tests per edition, including Node-based Apps Script core parity and mocked runtime checks. Live storage authorization, multi-agent concurrency, native scheduling and notification delivery are not yet verified. See [operations and limitations](en/OPERATIONS.md).
 
 ## 5. License
 
@@ -99,12 +112,22 @@ MIT License, as declared in the original repository README. The English edition 
 
 **단 하나의 마크다운 시드 파일(`genesis.md`) 투입만으로 어떤 LLM 환경에서든 자가 진화형 세컨드 브레인(PARA + GTD + Karpathy LLM Wiki)을 자동 구축하는 범용 에이전트 부트스트랩 프로토콜**
 
+## 다운로드 및 적용
+
+- [전체 설치본 ZIP](https://github.com/ZohnNasse/Universal-Agent-Genesis/releases/download/preview-2026.12.29/Genesis-install-38db999.zip) — 한·영 지침, 저장소 어댑터, 스크립트, 스키마, 예제, 테스트 포함. 압축을 푼 뒤 하나의 언어판을 선택하고 `genesis.md`와 `OPERATIONS.md`에 따라 설치합니다.
+- [클라우드 채팅용 통합 지침 TXT (한국어)](https://github.com/ZohnNasse/Universal-Agent-Genesis/releases/download/preview-2026.12.29/Genesis-chat-seed-38db999.txt) — Gemini 등 GitHub 직접 접근이 제한된 채팅 세션에 다운로드한 파일을 첨부합니다. 원본 문서 15개를 경로별로 수록했습니다.
+- [프리뷰 릴리스 안내 및 SHA-256 검증값](https://github.com/ZohnNasse/Universal-Agent-Genesis/releases/tag/preview-2026.12.29) — 기준 커밋 `38db999`, 한·영 회귀 테스트 각각 54/54 통과.
+
+TXT 첨부만으로는 스크립트 실행, 저장소 연결, 크론 등록이 완료되지 않습니다. 기존 볼트와 TaskCode·에이전트 번호·페르소나는 보존하고 실제 도구 권한 및 실행 결과를 확인하세요.
+
+**기존 볼트 업데이트 프롬프트:** 첨부한 Genesis 지침을 읽고 연결된 볼트를 확인해 줘. 기존 데이터와 식별자를 보존하고 필요한 변경 사항을 보고해. 실제 검증한 기능만 완료로 표시해.
+
 ## 1. 핵심 철학 및 특징
 
-- **완전한 플랫폼·모델 독립성 (Model & Platform Agnostic)**
-  특정 플랫폼 전용 플러그인에 종속되지 않으며 Google Gemini(무료 및 유료 등급), Claude, ChatGPT, Grok, 로컬 코딩 에이전트(Claude Code, Cursor, opencode, Goose 등)에서 동일하게 작동합니다.
+- **플랫폼·모델 독립 설계 (Model & Platform Agnostic)**
+  특정 플랫폼 전용 플러그인에 종속되지 않으며 Google Gemini(무료 및 유료 등급), Claude, ChatGPT, Grok, 로컬 코딩 에이전트(Claude Code, Cursor, opencode, Goose 등)을 대상으로 하며 실제 도구와 권한에 따라 지원 범위가 달라집니다.
 - **제로 세팅 부트스트래핑 (Zero-Config Bootstrapping)**
-  빈 클라우드 스토리지 폴더(Google Drive 등)나 로컬 디렉터리에 `genesis.md` 파일 하나만 넣고 첫 프롬프트를 실행하면, 에이전트가 사용자 온보딩 인터뷰(3문항) 후 PARA 폴더 구조와 7대 코어 시스템 문서를 스스로 생성합니다.
+  저장소 연결 → 파일 및 검증 도구 구성 → 사용자 이름 지정·페르소나 설정 순서로 온보딩합니다. 실제 권한이 있는 기능만 구성합니다.
 - **인텐트 라우팅 & 긍정 편향 배제 (Rule-First & Anti-Sycophancy)**
   LLM이 기억에 의존해 환각(Hallucination)을 일으키거나 사용자의 틀린 전제에 무조건 동조하지 않도록, 최상단 `Routing-Table`을 먼저 읽고 기존 기록과 교차 검증(Fact-Check)합니다.
 - **원칙은 문서에, 강제는 코드에**
@@ -116,13 +139,13 @@ MIT License, as declared in the original repository README. The English edition 
 
 ## 2. 리포지토리 구성
 
-개인 데이터나 외부 패키지 의존성이 없습니다. 에이전트에게 필요한 것은 여전히 `genesis.md` 하나이고, 나머지는 사람이 한 번 설치하는 강제 계층입니다.
+배포 패키지는 개인 볼트 데이터를 담지 않습니다. 기본 검사기는 Python 3 표준 라이브러리를 사용하며 신규 원장 등의 로컬 관리 스크립트는 Node.js도 필요합니다. Google Docs 방식은 Apps Script를 사용합니다.
 
 | 경로 | 역할 및 설명 |
 | --- | --- |
 | `README.md` | 프로젝트 개요, 아키텍처 다이어그램 및 퀵스타트 가이드 |
 | `genesis.md` | 에이전트가 읽고 실행할 범용 부트스트랩 및 상시 운영 지침서 정본 (v1.4) |
-| `scripts/vault_tool.py` | 로컬 볼트용 `detect`(폴더 구조 감지), `index`, `lint`, `daily`, `health`. Python 3 표준 라이브러리만 사용 |
+| `scripts/vault_tool.py` | 로컬 볼트용 `detect`(폴더 구조 감지), `index`, `lint`, `daily`, `health`. 기본 검사 Python 3, 신규 원장 명령 Node.js 필요 |
 | `scripts/gas/VaultTool.gs` | 구글 드라이브 볼트용 인덱스 생성·린트(로컬과 같은 항목)·매일 트리거 (Google Apps Script) |
 | `adapters/` | 플랫폼별 상시 로드 로더(프로젝트 지침, CLAUDE.md, Gem, 예약 작업, SKILL.md) |
 | `schemas/` | TaskCode(프로필 선택 가능), 절차-학습 블록의 기계 검사 규격 |
@@ -160,7 +183,7 @@ MIT License, as declared in the original repository README. The English edition 
 │  genesis.md (Runtime Abstraction Layer)  │
 └──────────────────────────────────────────┘
         │
-        ├─ (최초 진입 시) ──► Phase 1: 온보딩 인터뷰 + PARA 폴더 & 7대 코어 문서 자동 생성
+        ├─ (최초 진입 시) ──► Phase 1: 온보딩 인터뷰 + 저장소·PARA·코어 문서·페르소나 구성
         │
         └─ (상시 운영 시) ──► Phase 2: Routing-Table 인텐트 분기 (Rule First)
                                 │

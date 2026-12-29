@@ -1,19 +1,19 @@
 # 🌱 Universal Agent Genesis — English edition (v1.4)
 
-> **Unreleased core preview:** Permanent TaskCode registry, keyword retrieval, validated rollover and migration. See OPERATIONS.md and LIVE_TEST_TASK_REGISTRY.md. Live cloud compatibility is pending; the v1.4 release tag is unchanged.
+> **Development preview (post-v1.4):** [Full installation ZIP](https://github.com/ZohnNasse/Universal-Agent-Genesis/releases/download/preview-2026.12.29/Genesis-install-38db999.zip) · [Release notes](https://github.com/ZohnNasse/Universal-Agent-Genesis/releases/tag/preview-2026.12.29). Source snapshot `38db999` passed 54/54 regression tests per edition. Live cloud compatibility is pending; the original v1.4 release tag is unchanged.
 
 
 Genesis is a single Markdown seed for giving compatible agents a persistent, user-owned knowledge workspace across cloud conversational environments and local coding agents. It is not a hosted memory service or a new LLM. The agent needs permission to read and write the chosen storage.
 
 ## What it provides
 
-- Platform-independent bootstrap: three onboarding questions, PARA folders, and seven core system documents.
+- Platform-independent bootstrap: connect storage, configure the vault and verification tools, then select a named persona.
 - Rule-first routing, evidence checks, anti-sycophancy and explicit approval boundaries.
 - GTD daily notes and TaskCode ledger synchronization.
 - Feedback-driven procedure learning, failure prevention, and a linked LLM Wiki.
 - Context Hub and Deep Agents: selective loading, annotations, checklists and verification.
 - Deterministic script-based index/lint checks, and human-approved rule changes.
-- Optional communication style presets in Step 1. These change presentation, never the agent's verification or authority.
+- Optional communication style presets after storage and file configuration. These change presentation, never the agent's verification or authority.
 
 ## Quick start
 
