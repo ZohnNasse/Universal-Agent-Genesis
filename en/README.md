@@ -1,5 +1,8 @@
 # 🌱 Universal Agent Genesis — English edition (v1.4)
 
+> **Unreleased core preview:** Permanent TaskCode registry, keyword retrieval, validated rollover and migration. See OPERATIONS.md and LIVE_TEST_TASK_REGISTRY.md. Live cloud compatibility is pending; the v1.4 release tag is unchanged.
+
+
 Genesis is a single Markdown seed for giving compatible agents a persistent, user-owned knowledge workspace across cloud conversational environments and local coding agents. It is not a hosted memory service or a new LLM. The agent needs permission to read and write the chosen storage.
 
 ## What it provides

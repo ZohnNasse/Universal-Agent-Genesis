@@ -54,3 +54,34 @@ The complete-scan path/hash comparison reports added, changed and absent paths; 
 ## Validation
 
 Run python3 -m unittest discover tests in this edition. 37 tests per edition include the previous regression suite, health checks and Node-based mocked Drive/trigger tests. Actual account authorization, overnight runs, Windows locking, and live cloud-agent onboarding have not been tested. Use a disposable vault for initial deployment testing.
+
+## Permanent TaskCode core (development preview)
+
+The previous v1.4 procedures remain the legacy mode. Enable permanent mode through explicit init or approved migration only. The original release tag and real vaults have not been changed.
+
+- The single authoritative registry is monthly JSONL events under TaskRegistry/YYYY/YYYY-MM: a Google Doc on Drive or a .md file locally. Registry-Header, Registry-Audit and Registry-Status are required. Codes/issuance dates/events are immutable; completed tasks are never deleted/reused.
+- Exactly OPEN or CLOSED; closure kind DONE, DISCARDED, REMOVED_FROM_WORK or BLOCKED, reason, actor and time are recorded. Closed is terminal; create a new linked task if needed. Update requires reason and latest revision. Use a unique operation_id for idempotent retries.
+- Query exact keywords (with explicit normalized aliases), 10 results/page, stored in 500-record chunks. Do not load global indexes into context. Script-generated active view is paginated. Roll over every OPEN task to a new daily note; never overwrite a preexisting note.
+- One authoritative writer, other agents propose and read. Actor strings are not authentication. Enforce ACLs and actual execution rights. The GAS project lock is not shared by other projects, direct Docs edits or local sync clients. Do not claim distributed write safety.
+- Anchored per-month event count and prefix hash retain missing/altered history as findings; do not auto-repair authoritative records. Missing/failed reads, pending writes, stale derived indexes must not be green. A whole-vault rollback including the audit cannot be detected without independent backup/version evidence.
+
+Local CLI (Node is required only for permanent mode):
+```bash
+python3 scripts/vault_tool.py task /path/to/test-vault init '{"writer":"controller","confirm_empty":true}'
+python3 scripts/vault_tool.py task /path/to/test-vault write '{"action":"issue","actor":"controller","operation_id":"test-001","issued_date":"2026-12-29","title":"ERP reconciliation","keywords":["ERP","reconciliation"]}'
+python3 scripts/vault_tool.py task /path/to/test-vault query '{"action":"search","keyword":"ERP","page":1}'
+python3 scripts/vault_tool.py task /path/to/test-vault query '{"action":"get","code":"<returned code>"}'
+python3 scripts/vault_tool.py task /path/to/test-vault write '{"action":"close","actor":"controller","operation_id":"test-002","code":"<code>","previous_revision":"<event_id>","close_kind":"DONE","close_reason":"verified"}'
+python3 scripts/vault_tool.py task /path/to/test-vault rollover '{"actor":"controller","date":"2026-12-29","sections":{"T":"Work","P":"Personal","D":"Schedule"}}'
+python3 scripts/vault_tool.py task /path/to/test-vault check
+python3 scripts/vault_tool.py daily /path/to/test-vault
+```
+Update uses action=update, code, previous_revision, operation_id, actor, change_reason and changed fields. Query action=active lists open tasks. Rebuild derived files only using the configured writer and a verified audit; unanchored append requires review. Recover interrupted operations from verified evidence instead of blindly issuing a new ID. Remove a stale local lock only after checking no process is running.
+
+Drive: copy the complete single VaultTool.gs into a separate Apps Script test project. Configure SECOND_BRAIN_FOLDER_ID and existing timezone settings. Put the same JSON input into script property TASK_REGISTRY_REQUEST and run registryInit, registryWrite, registryQuery, registryRollover, registryRebuild; runLint/dailyJob verify. Agents can invoke the functions directly only if they actually have authorized script execution. Otherwise readers leave proposals for the designated writer. Never publish a public unprotected write endpoint. Install the daily trigger only after approval.
+
+Migration: backup source ledgers. Run registryMigrationPlan or local migration-plan with open/finished relative paths. The legacy mirrored completed row with identical title is consolidated with both source rows retained; other duplicates/conflicts stop migration. Review issuance dates (including legacy yearless codes), keywords and closure timestamp/reasons without inventing missing history. Provide original source_hashes, writer, aliases, approved:true, records (code, issued_date, state, keywords, and for CLOSED, close_kind, close_reason, closed_at) and paths for local migrate or registryMigrate. Preserve originals and verify exact code/state/count coverage before activating the seed. No arbitrary rewrite on error.
+
+Synthetic local benchmark: 100,000 tasks / 120 months, 402 generated documents, 5 document reads for a bounded 10-result page; query machine input 141,450 bytes, response JSON 2,164 bytes. This is not live Drive latency or model token usage. Current validation scans the full registry; unchanged chunks are not rewritten. Google Docs size, scheduler quotas and real-world long-duration behavior still need validation. Obsolete derived chunks are excluded by manifest and not auto-deleted. See LIVE_TEST_TASK_REGISTRY.md.
+
+Completed tasks can be paged with query action=finished. TaskRegistry internals are excluded from the general Vault-Index and persisted general health manifest; their own audit and generated views cover these documents.

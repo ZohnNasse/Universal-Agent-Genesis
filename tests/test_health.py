@@ -79,6 +79,14 @@ class HealthTest(unittest.TestCase):
         self.assertIn("README", state["changes"]["changed"])
         self.assertNotIn("private-fixture-token", (self.vault / vt.HEALTH_FILE).read_text())
 
+    def test_legacy_finished_ledger_absence_stays_non_green(self):
+        self.assertEqual(self.run_daily(), 0)
+        (self.vault/"03_Resources"/"FinishedTasks.md").unlink()
+        for _ in range(2):
+            self.assertEqual(self.run_daily(), 1)
+            state=vt.load_health(self.vault)
+            self.assertTrue(any(f["code"]=="CORE_MISSING" and "FinishedTasks" in f["path"] for f in state["findings"]))
+
     def test_first_run_missing_seed_is_not_green(self):
         (self.vault / "genesis.md").unlink()
         self.assertEqual(self.run_daily(), 1)

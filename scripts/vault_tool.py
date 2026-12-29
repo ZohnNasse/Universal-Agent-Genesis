@@ -24,6 +24,7 @@ import tempfile
 import os
 import re
 import sys
+import subprocess
 import unicodedata
 from dataclasses import dataclass, asdict, field
 from datetime import datetime, timezone
@@ -231,7 +232,7 @@ def daily_rule(layout: Layout) -> str:
 def build_index(vault: Path, layout: Layout | None = None) -> str:
     """Vault-Index 본문을 만든다. 같은 볼트에 대해 항상 같은 결과를 낸다(타임스탬프 없음)."""
     layout = layout or vault_layout(vault)
-    docs = [d for d in iter_docs(vault) if rel(vault, d) != VAULT_INDEX]
+    docs = [d for d in iter_docs(vault) if rel(vault, d) != VAULT_INDEX and not rel(vault, d).startswith(layout.dirs["resources"] + "/TaskRegistry/")]
     groups: dict[str, list[str]] = {}
     for d in docs:
         r = rel(vault, d)
@@ -343,6 +344,29 @@ def lint(vault: Path, audit: dict | None = None) -> list[Finding]:
                                for r, t in texts.items() if r != VAULT_INDEX})
     if len(docs) != len(by_rel):
         add("READ_INCOMPLETE", "warning", "(vault)", "Ambiguous normalized paths; scan not complete.")
+    scan_complete = not unread and len(docs) == len(by_rel)
+    registry_prefix = layout.dirs["resources"] + "/TaskRegistry/"
+    registry_present = any(r.startswith(registry_prefix) for r in rels)
+    permanent = cfg.get("task_registry", {}).get("mode") == "permanent"
+    registry_tasks = None
+    if registry_present and not permanent:
+        add("TASK_CONFIG", "error", registry_prefix, "Registry present but permanent mode not enabled")
+    if permanent and not unread and len(docs) == len(by_rel):
+        try:
+            result = subprocess.run(["node", str(REPO_ROOT/"scripts"/"task_registry_cli.js"), "lint-data", str(vault), layout.dirs["resources"]], capture_output=True, text=True, timeout=240)
+            data = json.loads(result.stdout)
+            if result.returncode == 2 or "error" in data:
+                raise ValueError("Registry could not be read")
+            for issue in data["issues"]:
+                add(issue["code"], "error", registry_prefix, issue["message"])
+            registry_tasks = {t["code"]: t["state"] for t in data["tasks"]} if data.get("valid") else None
+        except (OSError, ValueError, subprocess.SubprocessError, KeyError, TypeError):
+            add("READ_INCOMPLETE", "warning", registry_prefix, "Registry validator unavailable or incomplete (Node.js required)")
+            if audit is not None:
+                audit["incomplete"] = True
+    by_rel = {r: p for r, p in by_rel.items() if not r.startswith(registry_prefix)}
+    rels = set(by_rel)
+    texts = {r:t for r,t in texts.items() if r in rels}
     stems: dict[str, list[str]] = {}
     for r in by_rel:
         stems.setdefault(nfc(Path(r).stem), []).append(r)
@@ -393,7 +417,7 @@ def lint(vault: Path, audit: dict | None = None) -> list[Finding]:
                 add("FOLDER_INDEX_MISSING", "error", other, f"폴더 인덱스 {r} 에 이 문서가 없다.")
 
     # ORPHAN
-    for r, n in incoming.items() if not unread and len(docs) == len(by_rel) else []:
+    for r, n in incoming.items() if scan_complete else []:
         stem = nfc(Path(r).stem)
         if n or r.startswith(daily_dir + "/") or stem in CORE_STEMS or FOLDER_INDEX_RE.search(stem):
             continue
@@ -411,46 +435,61 @@ def lint(vault: Path, audit: dict | None = None) -> list[Finding]:
         else:
             add("DAILY_PATH", "error", r, f"경로는 {daily_rule(layout)} 이어야 한다(요일·사본 금지, 날짜와 폴더 일치).")
 
-    # TaskCodes
-    try:
-        _, profile, tc = taskcode_profile(vault)
-    except ValueError as e:
-        add("CONFIG", "error", VAULT_CONFIG, str(e))
-        profile, tc = None, load_schema("taskcode.json")
-    code_re = re.compile(profile["pattern"]) if profile else None
-    search_re = re.compile(profile["search_pattern"]) if profile else None
-    done_marker = tc["done_marker"]
-    ledger_cfg = cfg.get("ledgers", {})
-    open_path = resolve_doc(tc["ledgers"]["open"], layout, rels, ledger_cfg.get("open"))
-    fin_path = resolve_doc(tc["ledgers"]["finished"], layout, rels, ledger_cfg.get("finished"))
-    ledger_codes: dict[str, list[tuple[str, bool]]] = {}
-    for path in (open_path, fin_path):
-        if not path or path not in texts:
-            continue
-        for code, done in parse_ledger(texts[path], done_marker):
-            ledger_codes.setdefault(code, []).append((path, done))
-            if code_re and not code_re.match(code):
-                add("TASKCODE_FORMAT", "error", path, f"코드 형식 위반: {code} (예: {profile['example']})")
-    for code, places in ledger_codes.items():
-        if len(places) > 1 and len({p for p, _ in places}) == 1:
-            add("TASKCODE_DUP", "error", places[0][0], f"코드가 중복 발급됐다: {code}")
-    if open_path in texts and (fin_path is None or fin_path in texts) and search_re:
-        known = set(ledger_codes)
+    if not permanent:
+        # TaskCodes
+        try:
+            _, profile, tc = taskcode_profile(vault)
+        except ValueError as e:
+            add("CONFIG", "error", VAULT_CONFIG, str(e))
+            profile, tc = None, load_schema("taskcode.json")
+        code_re = re.compile(profile["pattern"]) if profile else None
+        search_re = re.compile(profile["search_pattern"]) if profile else None
+        done_marker = tc["done_marker"]
+        ledger_cfg = cfg.get("ledgers", {})
+        open_path = resolve_doc(tc["ledgers"]["open"], layout, rels, ledger_cfg.get("open"))
+        fin_path = resolve_doc(tc["ledgers"]["finished"], layout, rels, ledger_cfg.get("finished"))
+        ledger_codes: dict[str, list[tuple[str, bool]]] = {}
+        for path in (open_path, fin_path):
+            if not path or path not in texts:
+                continue
+            for code, done in parse_ledger(texts[path], done_marker):
+                ledger_codes.setdefault(code, []).append((path, done))
+                if code_re and not code_re.match(code):
+                    add("TASKCODE_FORMAT", "error", path, f"코드 형식 위반: {code} (예: {profile['example']})")
+        for code, places in ledger_codes.items():
+            if len(places) > 1 and not (len(places) == 2 and open_path != fin_path and (open_path, True) in places and any(p == fin_path for p, _ in places)):
+                add("TASKCODE_DUP", "error", places[0][0], f"코드가 중복 발급됐다: {code}")
+        if open_path in texts and (fin_path is None or fin_path in texts) and search_re:
+            known = set(ledger_codes)
+            for r in daily_files:
+                if r not in texts:
+                    continue
+                for code in sorted(set(search_re.findall(texts[r]))):
+                    if code not in known:
+                        add("TASKCODE_UNREGISTERED", "error", r, f"원장에 없는 코드: {code}")
+            if daily_files and max(daily_files, key=lambda p: Path(p).stem) in texts:
+                latest = max(daily_files, key=lambda p: Path(p).stem)
+                latest_text = texts[latest]
+                for code, places in ledger_codes.items():
+                    is_open = any(p == open_path and not d for p, d in places)
+                    finished = any(p == fin_path for p, _ in places)
+                    if is_open and not finished and code not in latest_text:
+                        add("ROLLOVER_MISSING", "warning", latest,
+                            f"원장의 미완료 코드가 최신 데일리 노트에 없다: {code}")
+
+    elif registry_tasks is not None:
         for r in daily_files:
             if r not in texts:
                 continue
-            for code in sorted(set(search_re.findall(texts[r]))):
-                if code not in known:
-                    add("TASKCODE_UNREGISTERED", "error", r, f"원장에 없는 코드: {code}")
-        if daily_files and max(daily_files, key=lambda p: Path(p).stem) in texts:
+            for code in set(re.findall(r"\b(?:[A-Z]-[0-9]{8}-[A-Za-z0-9]{3}|[A-Z][A-Za-z0-9]{3}-X[A-Z]{2}[0-9]{2})\b", texts[r])):
+                if code not in registry_tasks:
+                    add("TASKCODE_UNREGISTERED", "error", r, f"Unregistered code: {code}")
+        if daily_files:
             latest = max(daily_files, key=lambda p: Path(p).stem)
-            latest_text = texts[latest]
-            for code, places in ledger_codes.items():
-                is_open = any(p == open_path and not d for p, d in places)
-                finished = any(p == fin_path for p, _ in places)
-                if is_open and not finished and code not in latest_text:
-                    add("ROLLOVER_MISSING", "warning", latest,
-                        f"원장의 미완료 코드가 최신 데일리 노트에 없다: {code}")
+            if latest in texts:
+                for code, status in registry_tasks.items():
+                    if status == "OPEN" and code not in texts[latest]:
+                        add("ROLLOVER_MISSING", "warning", latest, f"Open task absent: {code}")
 
     # PROCEDURE_FIELDS
     pb = load_schema("procedure-block.json")
@@ -568,7 +607,8 @@ def daily_job(vault: Path) -> int:
         baseline = previous.get("last_complete_manifest", {})
         state = {"version": VERSION, "status": "RUNNING", "started_at": utc_now(),
                  "last_complete_at": previous.get("last_complete_at"),
-                 "last_complete_manifest": baseline, "index_status": "NOT_RUN"}
+                 "last_complete_manifest": baseline, "index_status": "NOT_RUN",
+                 "required_task_ledgers": previous.get("required_task_ledgers", []), "registry_required": previous.get("registry_required", False)}
         save_health(vault, state)
         audit = {}
         try:
@@ -585,8 +625,29 @@ def daily_job(vault: Path) -> int:
                 for required in ("genesis", "Routing-Table"):
                     if required not in manifest:
                         findings.append(Finding("CORE_MISSING", "error", required, "Required seed or router is absent."))
+            if not incomplete:
+                cfg=load_config(vault); layout=vault_layout(vault)
+                enabled=cfg.get("task_registry", {}).get("mode")=="permanent"
+                if enabled:
+                    state["registry_required"]=True
+                if state["registry_required"] and not enabled:
+                    findings.append(Finding("TASK_CONFIG","error","TaskRegistry","Previously enabled permanent mode is missing"))
+                if not state["registry_required"]:
+                    lc=cfg.get("ledgers",{}); rels={p+".md" for p in manifest}
+                    schema=load_schema("taskcode.json")
+                    resolved=[resolve_doc(schema["ledgers"][k],layout,rels,lc.get(k)) for k in ("open","finished")]
+                    prior=state["required_task_ledgers"]
+                    if any(resolved) or lc or prior:
+                        required=[(resolved[i] or (prior[i] if len(prior)>i else None) or lc.get(k) or layout.dirs["resources"]+"/"+name+".md") for i,(k,name) in enumerate((("open","TaskCodes"),("finished","FinishedTasks")))]
+                        state["required_task_ledgers"]=required
+                        for p in required:
+                            if p not in rels:
+                                findings.append(Finding("CORE_MISSING","error",p,"Required legacy task ledger absent"))
             state.update(documents_expected=audit["expected"], documents_read=audit["read"])
             if not incomplete:
+                if state["registry_required"]:
+                    prefix=vault_layout(vault).dirs["resources"]+"/TaskRegistry/"
+                    manifest={p:h for p,h in manifest.items() if not p.startswith(prefix)}
                 removed = sorted(set(baseline) - set(manifest))
                 changed = sorted(k for k in baseline.keys() & manifest.keys() if baseline[k] != manifest[k])
                 added = sorted(set(manifest) - set(baseline))
@@ -653,12 +714,26 @@ def main(argv: list[str] | None = None) -> int:
     p_health = sub.add_parser("health", help="Read persisted health and check its age")
     p_health.add_argument("vault", type=Path)
     p_health.add_argument("--max-age-hours", type=float, default=30)
+    p_task = sub.add_parser("task", help="Permanent task registry (Node.js required)")
+    p_task.add_argument("vault", type=Path)
+    p_task.add_argument("operation", choices=("init","write","query","check","rebuild","migration-plan","migrate","rollover"))
+    p_task.add_argument("request", nargs="?")
     args = ap.parse_args(argv)
 
     vault = args.vault.resolve()
     if not vault.is_dir():
         print(f"볼트 폴더가 없다: {vault}", file=sys.stderr)
         return 2
+    if args.cmd == "task":
+        command=["node",str(REPO_ROOT/"scripts"/"task_registry_cli.js"),args.operation,str(vault),vault_layout(vault).dirs["resources"]]
+        if args.operation == "rollover":
+            request=json.loads(args.request) if args.request is not None else json.load(sys.stdin)
+            layout=vault_layout(vault);request["daily_dir"]=layout.dirs["daily"];request["daily_layout"]=layout.daily_layout
+            command.append(json.dumps(request,ensure_ascii=False))
+        elif args.request is not None: command.append(args.request)
+        try: return subprocess.run(command).returncode
+        except OSError:
+            print("Node.js required for permanent registry",file=sys.stderr);return 2
     if args.cmd == "detect":
         return cmd_detect(vault)
     if args.cmd == "index":

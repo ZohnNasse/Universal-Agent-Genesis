@@ -40,5 +40,38 @@
   "ledgers": {
     "open": "03_Resources/TaskCodes.md",
     "finished": "03_Resources/FinishedTasks.md"
+  },
+  "permanent_registry": {
+    "mode": "permanent",
+    "states": [
+      "OPEN",
+      "CLOSED"
+    ],
+    "closure_kinds": [
+      "DONE",
+      "DISCARDED",
+      "REMOVED_FROM_WORK",
+      "BLOCKED"
+    ],
+    "events": [
+      "ISSUE",
+      "IMPORT",
+      "UPDATE",
+      "CLOSE"
+    ],
+    "immutable": [
+      "code",
+      "issued_date"
+    ],
+    "partition": "YYYY/YYYY-MM",
+    "directory": "TaskRegistry",
+    "format": "JSON lines in .md / Google Docs",
+    "required_documents": [
+      "Registry-Header",
+      "Registry-Audit",
+      "Registry-Status"
+    ],
+    "page_size": 10,
+    "legacy_note": "Legacy ledgers remain readable; migrate only with approved dry-run and exact identity match. New codes use date profile."
   }
 }

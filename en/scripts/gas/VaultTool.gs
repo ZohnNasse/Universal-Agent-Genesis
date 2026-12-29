@@ -106,7 +106,7 @@ function dailyRule_(layout) {
 
 /** 스키마 기본 경로(03_Resources/...)를 실제 경로로 바꾼다. 없으면 이름이 같은 문서 하나를 찾는다. */
 function resolveDoc_(defaultPath, layout, paths, override) {
-  if (override) return paths.indexOf(override) >= 0 ? override : null;
+  if (override) { override=override.replace(/\.md$/,''); return paths.indexOf(override) >= 0 ? override : null; }
   var head = defaultPath.split('/')[0], tail = defaultPath.substring(head.length + 1);
   for (var role in DEFAULT_DIRS) {
     if (DEFAULT_DIRS[role] === head && paths.indexOf(layout.dirs[role] + '/' + tail) >= 0) return layout.dirs[role] + '/' + tail;
@@ -133,7 +133,7 @@ function parseLedger_(text) {
 
 /** Vault-Index 본문. 같은 볼트에 대해 항상 같은 결과를 낸다. */
 function renderIndex_(paths, layout) {
-  var docs = paths.filter(function (p) { return p !== 'Vault-Index'; });
+  var docs = paths.filter(function (p) { return p !== 'Vault-Index' && p.indexOf(layout.dirs.resources + '/TaskRegistry/') !== 0; });
   var groups = {};
   docs.forEach(function (p) {
     var top = p.indexOf('/') >= 0 ? p.split('/')[0] : 'Root';
@@ -177,6 +177,23 @@ function lintCore_(paths, texts, layout, indexText, config, partial, unread, ind
   config = config || {};
   var findings = [];
   function add(code, level, path, msg) { findings.push({ code: code, level: level, path: path, message: msg }); }
+  var registryPrefix = layout.dirs.resources + '/TaskRegistry/';
+  var registryFiles = Object.create(null);
+  Object.keys(texts).forEach(function(p){if(p.indexOf(registryPrefix)===0)registryFiles[p.slice(registryPrefix.length)]=texts[p];});
+  var registryPresent = paths.some(function(p){return p.indexOf(registryPrefix)===0;});
+  var permanent = !!(config.task_registry && config.task_registry.mode === 'permanent');
+  var registryState = null;
+  if(registryPresent && !permanent)add('TASK_CONFIG','error',registryPrefix,'Registry present but permanent mode is not enabled');
+  if(permanent && !incomplete){
+    var tr = TaskRegistry.check(registryFiles,digest_);
+    tr.issues.forEach(function(x){add(x.code,'error',registryPrefix,x.message);});
+    registryState=tr.state;
+  }
+  var allPaths = paths;
+  paths=paths.filter(function(p){return p.indexOf(registryPrefix)!==0;});
+  var filteredTexts=Object.create(null);
+  Object.keys(texts).forEach(function(p){if(p.indexOf(registryPrefix)!==0)filteredTexts[p]=texts[p];});
+  texts=filteredTexts;
   var dailyDir = layout.dirs.daily;
 
   var stems = {}, byNorm = {}, incoming = {};
@@ -234,6 +251,7 @@ function lintCore_(paths, texts, layout, indexText, config, partial, unread, ind
     else add('DAILY_PATH', 'error', p, 'Expected path ' + dailyRule_(layout) + '(no weekday or copy suffix; date must match folder).');
   });
 
+  if (!permanent) {
   var profileName = config.taskcode_profile || DEFAULT_PROFILE;
   var profile = TASKCODE_PROFILES[profileName];
   if (!profile) add('CONFIG', 'error', 'GENESIS_CONFIG', "taskcode_profile '" + profileName + "': unknown profile.");
@@ -251,7 +269,7 @@ function lintCore_(paths, texts, layout, indexText, config, partial, unread, ind
   Object.keys(ledger).forEach(function (code) {
     var pl = ledger[code];
     var same = pl.every(function (x) { return x.path === pl[0].path; });
-    if (pl.length > 1 && same) add('TASKCODE_DUP', 'error', pl[0].path, 'Duplicate code: ' + code);
+    if (pl.length > 1 && !(pl.length===2 && openPath!==finPath && pl.some(function(x){return x.path===openPath&&x.done;}) && pl.some(function(x){return x.path===finPath;}))) add('TASKCODE_DUP', 'error', pl[0].path, 'Duplicate code: ' + code);
   });
   if (profile && openPath && texts[openPath] !== undefined && (!finPath || texts[finPath] !== undefined)) {
     dailyFiles.forEach(function (d) {
@@ -271,6 +289,19 @@ function lintCore_(paths, texts, layout, indexText, config, partial, unread, ind
           if (isOpen && !finished && texts[latest].indexOf(code) < 0) add('ROLLOVER_MISSING', 'warning', latest, 'Open ledger code absent from latest Daily note: ' + code);
         });
       }
+    }
+  }
+
+  } else if (registryState) {
+    var known=registryState.tasks;
+    dailyFiles.forEach(function(d){
+      if(texts[d]===undefined)return;
+      var found=(texts[d].match(/\b(?:[A-Z]-[0-9]{8}-[A-Za-z0-9]{3}|[A-Z][A-Za-z0-9]{3}-X[A-Z]{2}[0-9]{2})\b/g)||[]);
+      Array.from(new Set(found)).forEach(function(c){if(!known[c])add('TASKCODE_UNREGISTERED','error',d,'Unregistered code: '+c);});
+    });
+    if(dailyFiles.length){
+      var latest=dailyFiles.slice().sort(function(a,b){return stemOf_(a).localeCompare(stemOf_(b));}).pop();
+      if(texts[latest]!==undefined)Object.keys(known).forEach(function(c){if(known[c].state==='OPEN'&&texts[latest].indexOf(c)<0)add('ROLLOVER_MISSING','warning',latest,'Open task absent: '+c);});
     }
   }
 
@@ -373,7 +404,7 @@ function layoutFor_(root) {
 
 function readText_(item) {
   if (item.mime === MimeType.GOOGLE_DOCS) return DocumentApp.openById(item.id).getBody().getText();
-  return DriveApp.getFileById(item.id).getBlob().getDataAsString('UTF-8');
+  var raw=DriveApp.getFileById(item.id).getBlob().getDataAsString('UTF-8');if(raw.indexOf('\uFFFD')>=0)throw Error('Unverified UTF-8 decode');return raw;
 }
 
 function findIndexDoc_(root) {
@@ -536,7 +567,7 @@ function dailyJob() {
     var previous = readHealth_(), baseline = previous.last_complete_manifest || {};
     var state = {version: VERSION, status: 'RUNNING', started_at: new Date().toISOString(),
       last_complete_at: previous.last_complete_at || null, last_complete_manifest: baseline,
-      index_status: 'NOT_RUN'};
+      index_status: 'NOT_RUN', required_task_ledgers: previous.required_task_ledgers || [], registry_required: !!previous.registry_required};
     writeHealth_(state); // evidence of an interrupted execution survives a timeout
     var findings = [], indexResult = null;
     try {
@@ -560,6 +591,22 @@ function dailyJob() {
           }
         });
         var manifest = audit.manifest;
+        var cfg=config_(),lay=layoutFor_(rootFolder_()),keys=Object.keys(manifest),lc=cfg.ledgers||{};
+        if(cfg.task_registry && cfg.task_registry.mode==='permanent')state.registry_required=true;
+        if(state.registry_required && !(cfg.task_registry&&cfg.task_registry.mode==='permanent'))findings.push({code:'TASK_CONFIG',level:'error',path:'TaskRegistry',message:'Previously enabled permanent mode is missing'});
+        if(!state.registry_required){
+          var op=resolveDoc_(LEDGERS.open,lay,keys,lc.open),fp=resolveDoc_(LEDGERS.finished,lay,keys,lc.finished);
+          if(op||fp||lc.open||lc.finished||state.required_task_ledgers.length){
+            state.required_task_ledgers=[op||state.required_task_ledgers[0]||lc.open||lay.dirs.resources+'/TaskCodes',fp||state.required_task_ledgers[1]||lc.finished||lay.dirs.resources+'/FinishedTasks'].map(function(p){return p.replace(/\.md$/,'');});
+            state.required_task_ledgers.forEach(function(p){if(keys.indexOf(p)<0)findings.push({code:'CORE_MISSING',level:'error',path:p,message:'Required legacy task ledger absent'});});
+          }
+        }
+        if(state.registry_required){
+          var prefix=lay.dirs.resources+'/TaskRegistry/';
+          var general=Object.create(null);
+          Object.keys(manifest).forEach(function(p){if(p.indexOf(prefix)!==0)general[p]=manifest[p];});
+          manifest=general;
+        }
         var has = function (obj, k) { return Object.prototype.hasOwnProperty.call(obj, k); };
         var removed = Object.keys(baseline).filter(function (k) { return !has(manifest, k); }).sort();
         var changed = Object.keys(manifest).filter(function (k) { return has(baseline, k) && baseline[k] !== manifest[k]; }).sort();
@@ -623,3 +670,244 @@ function installDailyTrigger() {
   return 'dailyJob installed: ' + hour + ':00–' + hour + ':59 ' + zone + ' (owned triggers: ' + count + ')';
   } finally { lock.releaseLock(); }
 }
+
+// BEGIN GENERATED SHARED CORE
+/* Genesis permanent TaskCode registry. Pure JS shared by local node and Apps Script.
+ * Storage paths omit .md (Drive document titles); all writes require a single writer.
+ */
+var TaskRegistry = (function () {
+  'use strict';
+  var V=1, PAGE=10, CHUNK=500, KINDS=['DONE','DISCARDED','REMOVED_FROM_WORK','BLOCKED'];
+  function fail(code,msg){var e=new Error(msg);e.code=code;throw e;}
+  function need(ok,code,msg){if(!ok) fail(code,msg);}
+  function object(x){return x && typeof x==='object' && !Array.isArray(x);}
+  function own(o,k){return Object.prototype.hasOwnProperty.call(o,k);}
+  function canon(o){if(Array.isArray(o))return '['+o.map(canon).join(',')+']';if(object(o))return '{'+Object.keys(o).sort().map(function(k){return JSON.stringify(k)+':'+canon(o[k]);}).join(',')+'}';return JSON.stringify(o);}
+  function norm(s){return String(s).normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();}
+  function string(s,max){return typeof s==='string' && s.trim().length>0 && s.length<=max;}
+  function date(s){if(!/^20\d{2}-\d{2}-\d{2}$/.test(s||''))return false;var d=new Date(s+'T00:00:00Z');return !isNaN(d.getTime())&&d.toISOString().slice(0,10)===s;}
+  function codeDate(c){var m=/^[A-Z]-(20\d{2})(\d{2})(\d{2})-[A-Za-z0-9]{3}$/.exec(c||'');return m&&m.slice(1,4).join('-');}
+  function codeOK(c,day){var d=codeDate(c);return date(day)&&(d?d===day:/^[A-Z][A-Za-z0-9]{3}-X(JA|FE|MR|AP|MY|JN|JL|AU|SE|OC|NO|DE)(0[1-9]|[12][0-9]|3[01])$/.test(c||'')&&['JA','FE','MR','AP','MY','JN','JL','AU','SE','OC','NO','DE'][Number(day.slice(5,7))-1]===c.slice(-4,-2)&&day.slice(-2)===c.slice(-2));}
+  function month(day){return day.slice(0,7);}
+  function partition(day){return day.slice(0,4)+'/'+month(day);}
+  function base(resources){return resources+'/TaskRegistry/';}
+  function pathOK(p){return /^20\d{2}\/20\d{2}-(0[1-9]|1[0-2])$/.test(p)&&p.slice(0,4)===p.slice(5,9);}
+  function lines(text){return text===''?[]:text.replace(/\r\n/g,'\n').replace(/\n$/,'').split('\n');}
+  function parse(s,code){try{return JSON.parse(s);}catch(e){fail(code,'Invalid JSON');}}
+  function ts(s){return typeof s==='string' && /^\d{4}-\d{2}-\d{2}T/.test(s)&&!isNaN(Date.parse(s));}
+  function header(writer,aliases){need(string(writer,100),'TASK_WRITER','Writer required');aliases=aliases||{};need(object(aliases),'TASK_CONFIG','Aliases must be an object');var out={};Object.keys(aliases).sort().forEach(function(k){need(string(k,100)&&string(aliases[k],100),'TASK_CONFIG','Invalid alias');out[norm(k)]=norm(aliases[k]);});Object.keys(out).forEach(function(k){need(!own(out,out[k])||out[k]===k,'TASK_CONFIG','Aliases must point directly to canonical keywords');});return {version:V,writer:writer,aliases:out};}
+  function keywords(input,h){need(Array.isArray(input)&&input.length>0&&input.length<=20&&input.every(function(x){return string(x,100);}), 'TASK_FIELDS','1–20 keywords required');var orig=Array.from(new Set(input.map(function(x){return x.trim();})));return {original:orig,normalized:Array.from(new Set(orig.map(function(x){var k=norm(x);return own(h.aliases,k)?h.aliases[k]:k;}))).sort()};}
+  function summary(t){return {code:t.code,title:t.title.slice(0,180),state:t.state,issued_date:t.issued_date,keywords:t.keywords_original.slice(0,8),close_kind:t.close_kind||null,close_reason:(t.close_reason||'').slice(0,180),revision:t.event_id,source:partition(t.issued_date)};}
+  function readState(files,hash){
+    need(own(files,'Registry-Header')&&own(files,'Registry-Audit'),'TASK_CORE_MISSING','Registry header or audit is absent');
+    var h=parse(files['Registry-Header'],'TASK_CONFIG'),a=parse(files['Registry-Audit'],'TASK_AUDIT');
+    need(object(h)&&h.version===V&&canon(h)===canon(header(h.writer,h.aliases)), 'TASK_CONFIG','Invalid registry header');
+    need(object(a)&&a.version===V&&object(a.partitions)&&a.header_hash===hash(canon(h))&&a.revision===hash(canon(a.partitions)), 'TASK_AUDIT','Invalid audit or changed header');
+    var parts={}, tasks=Object.create(null),ops=Object.create(null), events=Object.create(null), newAppend=false;
+    Object.keys(a.partitions).forEach(function(p){need(pathOK(p)&&own(files,p),'TASK_HISTORY_LOST','Recorded partition absent: '+p);});
+    Object.keys(files).forEach(function(p){need(!/^20\d{2}\//.test(p)||pathOK(p),'TASKCODE_FORMAT','Invalid partition path: '+p);});
+    Object.keys(files).filter(function(p){return pathOK(p);}).sort().forEach(function(p){
+      var ls=lines(files[p]); need(ls.length>0,'TASK_HISTORY_LOST','Empty month: '+p);
+      if(own(a.partitions,p)){var old=a.partitions[p];need(Number.isInteger(old.count)&&old.count>0&&ls.length>=old.count&&hash(ls.slice(0,old.count).join('\n'))===old.hash,'TASK_HISTORY_LOST','Recorded lines removed or modified: '+p);if(ls.length!==old.count)newAppend=true;}
+      else newAppend=true;
+      parts[p]={count:ls.length,hash:hash(ls.join('\n'))};
+      ls.forEach(function(line){
+        var e=parse(line,'TASK_EVENT');need(object(e)&&codeOK(e.code,e.issued_date)&&partition(e.issued_date)===p,'TASKCODE_FORMAT','Invalid code/date or partition: '+p);
+        need(string(e.event_id,160)&&string(e.operation_id,160)&&string(e.request_hash,128)&&ts(e.occurred_at)&&e.actor===h.writer,'TASK_FIELDS','Invalid event metadata: '+e.code);
+        need(!own(events,e.event_id)&&!own(ops,e.operation_id),'TASKCODE_DUP','Duplicate event/operation: '+e.code);
+        need(string(e.title,1000)&&typeof e.context==='string'&&e.context.length<=2000&&typeof e.owner==='string'&&e.owner.length<=200&&typeof e.notes==='string'&&e.notes.length<=10000,'TASK_FIELDS','Invalid task fields: '+e.code);
+        var kw=keywords(e.keywords_original,h);need(canon(kw.normalized)===canon(e.keywords_normalized),'TASK_FIELDS','Keyword mismatch: '+e.code);
+        need(e.state==='OPEN'||e.state==='CLOSED','TASK_STATE','Invalid state: '+e.code);
+        if(e.state==='CLOSED')need(KINDS.indexOf(e.close_kind)>=0&&string(e.close_reason,2000)&&ts(e.closed_at),'TASK_CLOSE_REASON','Closure details required: '+e.code);
+        else need(e.close_kind===null&&e.close_reason===null&&e.closed_at===null,'TASK_STATE','OPEN cannot carry closure fields');
+        var prev=tasks[e.code];
+        if(e.event_type==='ISSUE'||e.event_type==='IMPORT'){
+          need(!prev&&!e.previous_revision,'TASKCODE_DUP','Code already issued: '+e.code);
+          need(e.event_type==='IMPORT'||(e.state==='OPEN'&&!!codeDate(e.code)),'TASK_STATE','New issues must use date profile and OPEN');
+        }else{
+          need(prev&&prev.event_id===e.previous_revision&&prev.issued_date===e.issued_date,'TASK_CONFLICT','Stale or missing prior event: '+e.code);
+          need(Date.parse(e.occurred_at)>=Date.parse(prev.occurred_at),'TASK_CONFLICT','Event time went backwards: '+e.code);
+          need(prev.state==='OPEN','TASK_STATE','CLOSED is terminal; create a linked new task');
+          if(e.event_type==='CLOSE')need(e.state==='CLOSED'&&e.closed_at===e.occurred_at,'TASK_STATE','Invalid closure');
+          else need(e.event_type==='UPDATE'&&e.state==='OPEN'&&string(e.change_reason,2000),'TASK_FIELDS','Update reason required');
+        }
+        tasks[e.code]=e;events[e.event_id]=true;ops[e.operation_id]=e;
+      });
+    });
+    var audit={version:V,header_hash:hash(canon(h)),partitions:parts,revision:hash(canon(parts))};
+    return {header:h,audit:audit,tasks:tasks,ops:ops,uncommitted:newAppend};
+  }
+  function views(s,hash){
+    var files={},byKey=Object.create(null),active=[],closed=[],finished=0,legacy={};
+    Object.keys(s.tasks).sort(function(a,b){return s.tasks[a].issued_date.localeCompare(s.tasks[b].issued_date)||a.localeCompare(b);}).forEach(function(c){var t=s.tasks[c],row=summary(t);if(t.state==='OPEN')active.push(row);else {finished++;closed.push(row);}if(!codeDate(c))legacy[c]=partition(t.issued_date);
+      t.keywords_normalized.forEach(function(k){(byKey[k]||(byKey[k]=[])).push(row);});
+    });
+    var pages={};function addPages(prefix,items){
+      var out=[];for(var i=0;i<items.length;i+=CHUNK){var name=prefix+'-'+(i/CHUNK+1);files[name]=canon({items:items.slice(i,i+CHUNK)});out.push(hash(files[name]));}
+      return {total:items.length,hashes:out,chunk_size:CHUNK};
+    }
+    pages.active=addPages('Search/Active',active);pages.finished=addPages('Search/Finished',closed);
+    Object.keys(byKey).sort().forEach(function(k){var kh=hash(k);pages[kh]=addPages('Search/K-'+kh,byKey[k]);});
+    files['Search/Search-Manifest']=canon({version:V,revision:s.audit.revision,keywords:Object.keys(byKey).length,active:active.length,finished:finished,pages:pages,legacy:legacy});
+    files.ActiveTasks=canon({generated:true,revision:s.audit.revision,count:active.length,query:'task active (page 1..n)'});
+    return files;
+  }
+  function check(files,hash){
+    try{var s=readState(files,hash),issues=[];
+      if(s.uncommitted)issues.push({code:'TASK_AUDIT_PENDING',message:'Unanchored append; explicit recovery review required'});
+      var status=own(files,'Registry-Status')?parse(files['Registry-Status'],'TASK_STATUS'):null;if(!status||status.status!=='READY'||status.revision!==s.audit.revision)issues.push({code:'TASK_STATUS',message:'Writer not ready or current revision unverified'});var expected=views(s,hash);if(parse(files['Registry-Audit'],'TASK_AUDIT').search_hash!==hash(expected['Search/Search-Manifest']))issues.push({code:'TASK_INDEX_STALE',message:'Search manifest not anchored'});Object.keys(expected).forEach(function(p){if(files[p]!==expected[p])issues.push({code:'TASK_INDEX_STALE',message:p+' missing or changed'});});
+      return {issues:issues,state:s};
+    }catch(e){return {issues:[{code:e.code||'TASK_READ_INCOMPLETE',message:e.code?e.message:'Could not verify registry'}],state:null};}
+  }
+  function empty(writer,aliases,hash){
+    var h=header(writer,aliases),a={version:V,header_hash:hash(canon(h)),partitions:{},revision:hash(canon({}))},f={'Registry-Header':canon(h),'Registry-Audit':canon(a)};
+    var s=readState(f,hash),v=views(s,hash);a.search_hash=hash(v['Search/Search-Manifest']);f['Registry-Audit']=canon(a);f['Registry-Status']=canon({status:'READY',revision:a.revision});Object.assign(f,v);return f;
+  }
+  function mutate(files,r,hash,random,now){
+    var s=readState(files,hash);need(!s.uncommitted,'TASK_AUDIT_PENDING','Review unanchored changes before new writes');var status=parse(files['Registry-Status'],'TASK_STATUS');need(status.status==='READY'&&status.revision===s.audit.revision,'TASK_STATUS','Writer recovery required');
+    need(object(r)&&r.actor===s.header.writer,'TASK_WRITER','Only the configured writer may commit');
+    need(string(r.operation_id,160),'TASK_FIELDS','operation_id required');
+    var fingerprint=hash(canon(r));if(own(s.ops,r.operation_id)){var old=s.ops[r.operation_id];need(old.request_hash===fingerprint,'TASK_CONFLICT','operation_id was reused with different request');return {writes:{},task:summary(s.tasks[old.code]),replayed:true};}
+    var prior=r.code?s.tasks[r.code]:null,e;
+    if(r.action==='issue'||r.action==='import'){
+      var day=r.issued_date;need(date(day),'TASKCODE_FORMAT','Actual issuance date required');
+      var code=r.code;
+      if(r.action==='issue'){
+        need(!r.code&&/^[A-Z]$/.test(r.type||'T'),'TASKCODE_FORMAT','Issue uses type, not a supplied code');
+        for(var i=0;i<100;i++){code=(r.type||'T')+'-'+day.replace(/-/g,'')+'-'+random();if(!own(s.tasks,code))break;}
+      }
+      need(codeOK(code,day)&&!own(s.tasks,code),'TASKCODE_DUP','Invalid or already issued code');var kw=keywords(r.keywords,s.header);
+      e={code:code,issued_date:day,title:r.title,owner:r.owner||'',context:r.context||'',notes:r.notes||'',keywords_original:kw.original,keywords_normalized:kw.normalized,state:r.action==='import'&&r.state==='CLOSED'?'CLOSED':'OPEN',previous_revision:null,close_kind:null,close_reason:null,closed_at:null,event_type:r.action==='import'?'IMPORT':'ISSUE'};
+      if(e.state==='CLOSED'){e.close_kind=r.close_kind;e.close_reason=r.close_reason;e.closed_at=r.closed_at;}
+    }else{
+      need(prior&&prior.event_id===r.previous_revision,'TASK_CONFLICT','Read latest revision first');
+      need(prior.state==='OPEN','TASK_STATE','Closed code is never reopened');
+      e=Object.assign({},prior,{previous_revision:prior.event_id,event_type:r.action==='close'?'CLOSE':'UPDATE'});
+      if(r.action==='close'){e.state='CLOSED';e.close_kind=r.close_kind;e.close_reason=r.close_reason;e.closed_at=now;}
+      else{need(r.action==='update'&&string(r.change_reason,2000),'TASK_FIELDS','Update needs reason');e.change_reason=r.change_reason;['title','owner','context','notes'].forEach(function(k){if(own(r,k))e[k]=r[k];});if(own(r,'keywords')){var u=keywords(r.keywords,s.header);e.keywords_original=u.original;e.keywords_normalized=u.normalized;}}
+    }
+    e.event_id='E-'+hash(r.operation_id);e.operation_id=r.operation_id;e.request_hash=fingerprint;e.occurred_at=now;e.actor=r.actor;
+    var p=partition(e.issued_date),fresh=Object.assign({},files);fresh[p]=(files[p]?lines(files[p]).join('\n')+'\n':'')+canon(e);
+    var verified=readState(fresh,hash);var generated=views(verified,hash),writes={};verified.audit.search_hash=hash(generated['Search/Search-Manifest']);fresh['Registry-Audit']=canon(verified.audit);writes[p]=fresh[p];writes['Registry-Audit']=fresh['Registry-Audit'];writes['Registry-Status']=canon({status:'READY',revision:verified.audit.revision});Object.keys(generated).forEach(function(k){if(files[k]!==generated[k])writes[k]=generated[k];});
+    return {writes:writes,task:summary(verified.tasks[e.code]),replayed:false};
+  }
+  function rebuild(files,hash){var s=readState(files,hash);need(!s.uncommitted,'TASK_AUDIT_PENDING','Unanchored append; do not auto-approve');var v=views(s,hash);need(parse(files['Registry-Audit'],'TASK_AUDIT').search_hash===hash(v['Search/Search-Manifest']),'TASK_AUDIT','Index manifest could not be verified against anchor');v['Registry-Status']=canon({status:'READY',revision:s.audit.revision});return v;}
+  function query(read,hash,r){
+    var h=parse(read('Registry-Header'),'TASK_CONFIG'),a=parse(read('Registry-Audit'),'TASK_AUDIT');
+    need(a.header_hash===hash(canon(h))&&a.revision===hash(canon(a.partitions)),'TASK_AUDIT','Invalid audit');
+    var raw=read('Search/Search-Manifest');need(hash(raw)===a.search_hash,'TASK_INDEX_STALE','Search manifest hash mismatch');var status=parse(read('Registry-Status'),'TASK_STATUS');need(status.status==='READY'&&status.revision===a.revision,'TASK_STATUS','Registry write incomplete or stale');var m=parse(raw,'TASK_INDEX_STALE');need(m.revision===a.revision,'TASK_INDEX_STALE','Search revision mismatch');
+    if(r.action==='get'){
+      var d=codeDate(r.code),p=d&&date(d)?partition(d):m.legacy[r.code];need(p&&own(a.partitions,p),'TASK_NOT_FOUND','Not found in indexed registry');
+      var ls=lines(read(p)),v=a.partitions[p];need(ls.length===v.count&&hash(ls.join('\n'))===v.hash,'TASK_HISTORY_LOST','Partition changed since audit');
+      var ev=ls.map(function(line){return parse(line,'TASK_EVENT');}).filter(function(e){return e.code===r.code;});need(ev.length,'TASK_NOT_FOUND','Code absent from verified partition');return {task:ev[ev.length-1],source:p,revision:a.revision};
+    }
+    var page=Number(r.page||1);need(Number.isInteger(page)&&page>=1,'TASK_FIELDS','page must be positive integer');
+    var key='active',prefix='Search/Active';if(r.action==='search'){need(string(r.keyword,100),'TASK_FIELDS','Keyword required');var k=norm(r.keyword);if(own(h.aliases,k))k=h.aliases[k];key=hash(k);prefix='Search/K-'+key;}else if(r.action==='finished'){key='finished';prefix='Search/Finished';}else need(r.action==='active','TASK_FIELDS','Unknown query');
+    var info=m.pages[key];if(!info)return {items:[],total:0,page:page,revision:a.revision};
+    var offset=(page-1)*PAGE;if(offset>=info.total)return {items:[],total:info.total,page:page,revision:a.revision};
+    need(info.chunk_size===CHUNK,'TASK_INDEX_STALE','Invalid chunk size');
+    var chunk=Math.floor(offset/CHUNK),start=offset%CHUNK;
+    var body=read(prefix+'-'+(chunk+1));need(hash(body)===info.hashes[chunk],'TASK_INDEX_STALE','Chunk hash mismatch');
+    var result=parse(body,'TASK_INDEX_STALE');need(Array.isArray(result.items),'TASK_INDEX_STALE','Invalid chunk body');
+    return {items:result.items.slice(start,start+PAGE),total:info.total,page:page,next_page:offset+PAGE<info.total?page+1:null,revision:a.revision};
+  }
+  function rollover(files,hash,r){
+    var s=readState(files,hash),status=parse(files['Registry-Status'],'TASK_STATUS');
+    need(!s.uncommitted&&status.status==='READY'&&status.revision===s.audit.revision,'TASK_STATUS','Registry unverified');
+    need(r.actor===s.header.writer,'TASK_WRITER','Only configured writer may generate rollover');
+    need(date(r.date)&&object(r.sections),'TASK_FIELDS','Date and explicit section mapping required');
+    var sections=Object.create(null),order=[],codes=[];
+    Object.keys(r.sections).forEach(function(k){var name=r.sections[k];need(string(name,100)&&!/[\r\n]/.test(name),'TASK_FIELDS','Invalid section');if(!own(sections,name)){sections[name]=[];order.push(name);}});
+    Object.keys(s.tasks).sort().forEach(function(c){var t=s.tasks[c];if(t.state!=='OPEN')return;var name=r.sections[c[0]];need(own(sections,name),'TASK_FIELDS','Missing section for type '+c[0]);sections[name].push('- [ ] '+c+' '+t.title.replace(/[\r\n]+/g,' '));codes.push(c);});
+    var body=['# '+r.date,''].join('\n')+'\n';order.forEach(function(n){body+='## '+n+'\n'+sections[n].join('\n')+'\n\n';});
+    return {body:body.trimEnd(),codes:codes,count:codes.length,revision:s.audit.revision};
+  }
+  function legacyPlan(open,finished,hash){
+    var seen=Object.create(null),rows=[],issues=[];
+    [['OPEN',open],['CLOSED',finished]].forEach(function(a){a[1].split(/\r?\n/).forEach(function(line){
+      if(!/^\s*\|/.test(line))return;var cells=line.trim().replace(/^\||\|$/g,'').split('|').map(function(s){return s.trim();});var c=cells[0].replace(/[*\\✅]/g,'').trim();if(!c||/^[-: ]+$/.test(c)||c.toLowerCase()==='code')return;
+      var d=codeDate(c);if(!date(d))issues.push({code:'ISSUANCE_DATE_REQUIRED',task:c});
+      var state=a[0]==='CLOSED'||cells[0].indexOf('✅')>=0?'CLOSED':'OPEN';
+      if(state==='CLOSED')issues.push({code:'CLOSURE_REASON_REQUIRED',task:c});
+      var row={code:c,issued_date:date(d)?d:null,title:cells[1]||'',state:state,source_row:line,context:a[0]==='OPEN'?(cells[2]||''):'',owner:a[0]==='OPEN'?(cells[3]||''):''};
+      if(own(seen,c)){
+        var old=seen[c];
+        if(a[0]==='CLOSED'&&old.source==='OPEN'&&old.row.state==='CLOSED'&&old.row.title===row.title&&!old.mirrored){old.row.source_row+='\n'+line;old.mirrored=true;}
+        else issues.push({code:'TASKCODE_DUP',task:c});
+      } else {rows.push(row);seen[c]={source:a[0],row:row,mirrored:false};}});});
+    return {source_hashes:{open:hash(open),finished:hash(finished)},count:rows.length,rows:rows,issues:issues};
+  }
+  return {base:base,canon:canon,norm:norm,empty:empty,check:check,mutate:mutate,rebuild:rebuild,query:query,legacyPlan:legacyPlan,readState:readState,summary:summary,codeDate:codeDate,partition:partition,pathOK:pathOK,views:views,rollover:rollover};
+})();
+if(typeof module!=='undefined'&&module.exports)module.exports=TaskRegistry;
+// END GENERATED SHARED CORE
+
+// --- TaskRegistry Drive adapter (all write operations use this script's one lock).
+function registryRootPath_(){return layoutFor_(rootFolder_()).dirs.resources+'/TaskRegistry/';}
+function registryDocs_(){
+  var p=registryRootPath_(),out=Object.create(null);
+  collect_(rootFolder_(),'',[]).forEach(function(x){if(x.path.indexOf(p)!==0)return;var k=x.path.slice(p.length);if(Object.prototype.hasOwnProperty.call(out,k))throw Error('Ambiguous registry document: '+k);out[k]=readText_(x);});
+  return out;
+}
+function registryFolder_(parts,create){
+  var f=rootFolder_();parts.forEach(function(n){var it=f.getFoldersByName(n),hit=it.hasNext()?it.next():null;if(it.hasNext())throw Error('Ambiguous folder: '+n);if(!hit){if(!create)throw Error('Registry folder absent');hit=f.createFolder(n);}f=hit;});return f;
+}
+function registryDoc_(k,create){
+  var parts=(registryRootPath_()+k).split('/'),name=parts.pop(),f=registryFolder_(parts,create),items=[];
+  [name,name+'.md'].forEach(function(n){var it=f.getFilesByName(n);while(it.hasNext())items.push(it.next());});
+  if(items.length>1)throw Error('Ambiguous registry doc');
+  if(items.length){if(items[0].getMimeType()!==MimeType.GOOGLE_DOCS)throw Error('Registry writes need Google Docs');return DocumentApp.openById(items[0].getId());}
+  if(!create)throw Error('Registry document absent');
+  var doc=DocumentApp.create(name),id=doc.getId();doc.saveAndClose();DriveApp.getFileById(id).moveTo(f);return DocumentApp.openById(id);
+}
+function registryRead_(k){return registryDoc_(k,false).getBody().getText();}
+function registryWriteAll_(w){
+  if(!Object.keys(w).length)return;
+  if(!w['Registry-Status'])throw Error('Missing commit status');
+  function write(k,t){var doc=registryDoc_(k,true);doc.getBody().setText(t);doc.saveAndClose();if(registryRead_(k)!==t)throw Error('Read-back failed: '+k);}
+  write('Registry-Status',JSON.stringify({status:'RUNNING'}));
+  Object.keys(w).filter(function(k){return k!=='Registry-Status';}).sort(function(a,b){return a==='Registry-Audit'?1:b==='Registry-Audit'?-1:0;}).forEach(function(k){write(k,w[k]);});
+  write('Registry-Status',w['Registry-Status']);
+}
+function registryLocked_(fn){var lock=LockService.getScriptLock();if(!lock.tryLock(1000))throw Error('Registry writer busy');try{return fn();}finally{lock.releaseLock();}}
+function registryRandom_(){var a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',s='';for(var i=0;i<3;i++)s+=a.charAt(Math.floor(Math.random()*a.length));return s;}
+/** Set TASK_REGISTRY_REQUEST to JSON for an editor run, or invoke with an explicit object in this single authorized script. */
+function registryRequest_(r){if(r)return r;var v=props_().getProperty('TASK_REGISTRY_REQUEST');if(!v)throw Error('TASK_REGISTRY_REQUEST required');return JSON.parse(v);}
+function registryInit(request){var r=registryRequest_(request);return registryLocked_(function(){
+  if(!r.confirm_empty)throw Error('Explicit confirm_empty required');if(config_().task_registry)throw Error('Registry already configured; recover rather than reinitialize');var docs=registryDocs_();if(Object.keys(docs).length)throw Error('Registry already exists');
+  var all=collect_(rootFolder_(),'',[]),lay=layoutFor_(rootFolder_()),cfg=config_(),lc=cfg.ledgers||{};
+  var paths=all.map(function(x){return x.path;});
+  if(resolveDoc_(LEDGERS.open,lay,paths,lc.open)||resolveDoc_(LEDGERS.finished,lay,paths,lc.finished))throw Error('Legacy ledgers exist; migrate first');
+  registryWriteAll_(TaskRegistry.empty(r.writer,r.aliases,digest_));cfg.task_registry={mode:'permanent'};props_().setProperty('GENESIS_CONFIG',JSON.stringify(cfg));return {initialized:true};
+});}
+function registryWrite(request){var r=registryRequest_(request);return registryLocked_(function(){if(r.action==='import')throw Error('Use migration');var m=TaskRegistry.mutate(registryDocs_(),r,digest_,registryRandom_,new Date().toISOString());registryWriteAll_(m.writes);var out={task:m.task,replayed:m.replayed};Logger.log(JSON.stringify(out));return out;});}
+function registryQuery(request){var r=registryRequest_(request);return registryLocked_(function(){var out=TaskRegistry.query(registryRead_,digest_,r);Logger.log(JSON.stringify(out));return out;});}
+function registryRebuild(request){var r=registryRequest_(request);return registryLocked_(function(){var f=registryDocs_(),s=TaskRegistry.readState(f,digest_);if(r.actor!==s.header.writer)throw Error('Writer required');registryWriteAll_(TaskRegistry.rebuild(f,digest_));return {rebuilt:true};});}
+function registryLegacySources_(){var all=collect_(rootFolder_(),'',[]),paths=all.map(function(x){return x.path;}),lay=layoutFor_(rootFolder_()),lc=config_().ledgers||{};
+  function resolve(which){var p=resolveDoc_(LEDGERS[which],lay,paths,lc[which]),hits=all.filter(function(x){return x.path===p;});if(hits.length!==1)throw Error('Missing or ambiguous legacy ledger: '+which);return readText_(hits[0]);}
+  return {open:resolve('open'),finished:resolve('finished')};
+}
+function registryMigrationPlan(){var s=registryLegacySources_(),p=TaskRegistry.legacyPlan(s.open,s.finished,digest_);Logger.log(JSON.stringify(p));return p;}
+function registryMigrate(request){var r=registryRequest_(request);return registryLocked_(function(){
+  if(!r.approved||config_().task_registry||Object.keys(registryDocs_()).length)throw Error('Approval required or registry already exists');
+  var s=registryLegacySources_(),plan=TaskRegistry.legacyPlan(s.open,s.finished,digest_);
+  if(TaskRegistry.canon(plan.source_hashes)!==TaskRegistry.canon(r.source_hashes)||plan.issues.some(function(x){return x.code==='TASKCODE_DUP';}))throw Error('Legacy source changed or duplicate');
+  if(!Array.isArray(r.records)||r.records.length!==plan.count)throw Error('Migration count mismatch');
+  var f=TaskRegistry.empty(r.writer,r.aliases,digest_),records=Object.create(null);r.records.forEach(function(x){records[x.code]=x;});
+  plan.rows.forEach(function(row){var rec=records[row.code];if(!rec||row.state!==rec.state||(row.issued_date&&row.issued_date!==rec.issued_date))throw Error('Unresolved legacy identity/state');
+    var req=Object.assign({},rec,{action:'import',actor:r.writer,operation_id:'migration:'+row.code,title:rec.title||row.title,context:row.context,owner:row.owner,notes:row.source_row});
+    Object.assign(f,TaskRegistry.mutate(f,req,digest_,registryRandom_,new Date().toISOString()).writes);
+  });
+  if(TaskRegistry.check(f,digest_).issues.length)throw Error('Migration verification failed');
+  registryWriteAll_(f);var cfg=config_();cfg.task_registry={mode:'permanent'};props_().setProperty('GENESIS_CONFIG',JSON.stringify(cfg));return {migrated:plan.count,legacy_untouched:true};
+});}
+
+function registryRollover(request){var r=registryRequest_(request);return registryLocked_(function(){
+  var plan=TaskRegistry.rollover(registryDocs_(),digest_,r),lay=layoutFor_(rootFolder_()),parts=[lay.dirs.daily],d=r.date;
+  if(lay.daily_layout==='YYYY/MM')parts.push(d.slice(0,4),d.slice(5,7));else if(lay.daily_layout==='YYYY-MM')parts.push(d.slice(0,7));
+  var f=registryFolder_(parts,true),hits=[];[d,d+'.md'].forEach(function(n){var it=f.getFilesByName(n);while(it.hasNext())hits.push(it.next());});
+  if(hits.length>1)throw Error('Ambiguous Daily note');
+  if(hits.length){var t=readText_({id:hits[0].getId(),mime:hits[0].getMimeType()}),missing=plan.codes.filter(function(c){return t.indexOf(c)<0;});return {created:false,path:parts.join('/')+'/'+d,open_count:plan.count,missing_count:missing.length,missing_sample:missing.slice(0,10)};}
+  var doc=DocumentApp.create(d),id=doc.getId();doc.getBody().setText(plan.body);doc.saveAndClose();DriveApp.getFileById(id).moveTo(f);
+  return {created:true,path:parts.join('/')+'/'+d,open_count:plan.count,revision:plan.revision};
+});}

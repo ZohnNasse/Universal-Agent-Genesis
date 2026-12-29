@@ -1,5 +1,8 @@
 # 🌱 Universal Agent Genesis
 
+> **Unreleased core preview / 차기 코어 개발판:** 영구 TaskCode 원장, 키워드 조회, 이월, 이관. OPERATIONS.md 및 LIVE_TEST_TASK_REGISTRY.md 참고. 기존 v1.4 태그 보존, 클라우드 실증 대기.
+
+
 **Version: v1.4 (English and Korean editions)**
 
 [English](#english) · [한국어](#korean)

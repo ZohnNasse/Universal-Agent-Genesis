@@ -54,3 +54,62 @@ python3 /absolute/path/scripts/vault_tool.py health "/absolute/vault"
 ## 검증 범위
 
 `python3 -m unittest discover tests` (영문판은 en/에서). 각 37개 테스트: 기존 린트와 인덱스, Python health 및 Node 모의 Drive/트리거 확인. 실제 운영 볼트나 Drive 인증, 실제 예약 실행 및 클라우드 세션은 미검증. 가상 볼트에서 테스트 후 운영 적용한다.
+
+## 차기 TaskCode 코어 (개발판)
+
+이 문서의 기존 v1.4 운영 절차는 이미 사용 중인 볼트에 대한 설명이다. **새 영구 원장 모드**는 명시적 초기화 또는 이관 후 활성화되며, 실사용 전 별도 테스트 볼트에서 검증한다.
+
+- `TaskRegistry/YYYY/YYYY-MM`의 JSONL 이벤트가 유일한 업무 정본이다. Google Drive에서는 동일 제목 Google Docs, 로컬에서는 .md 파일이다.
+- `Registry-Header`, `Registry-Audit`, `Registry-Status`는 필수다. 발급 코드와 이전 이벤트를 변경·삭제하지 않는다. OPEN/CLOSED만 사용하고 CLOSED에는 종료 구분(DONE/DISCARDED/REMOVED_FROM_WORK/BLOCKED), 이유, 시각, 주체가 필요하다. 종료된 업무를 다시 수행하려면 새 연관 업무를 발급한다. 수정 이벤트에는 이유와 최신 revision이 필요하다.
+- 검색 색인은 정본에서 생성한다. 기본 10건/페이지, 저장 파일은 500건/청크, 색인 전체를 LLM에 넣지 않는다. 조회 결과의 revision과 상태를 확인한다. 단일 키워드(명시적 별칭 포함) 정확 검색이며 의미 유사도 검색이 아니다.
+- 단일 writer의 스크립트가 발급·수정·종료·색인 갱신을 담당한다. 다른 에이전트는 조회와 제안만 한다. actor 문자열은 인증 수단이 아니므로 저장소 ACL과 실제 스크립트 실행 권한으로 통제한다. GAS 잠금은 같은 프로젝트에만 적용되며 동기화된 로컬 폴더·별도 앱에서는 공유되지 않는다.
+- 감사 앵커는 월별 이벤트 prefix의 개수·SHA256을 유지해 지난 기록이 제거되거나 변조되면 계속 실패한다. 전체 볼트/앵커가 함께 롤백된 경우는 외부 백업/저장소 버전 기록 없이 보증하지 못한다. 중단 상태(RUNNING), 원장 누락, 조회 실패, 오래된 검색 색인은 정상으로 보고하지 않는다. 손상된 원장을 자동 복구/삭제하지 않는다.
+- 신규 업무 요청은 고유 operation_id로 멱등 처리한다. 예외 발생 시 원장과 상태를 확인하고, 같은 요청을 재검증 없이 다른 operation_id로 재발급하지 않는다.
+- 미완료 업무의 일일 이월은 `rollover`로 모든 코드를 처리하고, 이미 존재하는 Daily를 덮어쓰지 않는다. 기존 문서에는 누락 수와 최대 10개 샘플을 반환한다.
+
+### 로컬 명령 (Node.js 필요, 기존 v1.4 검사에는 불필요)
+
+```bash
+# 기존 TaskCodes / FinishedTasks가 없는 별도 테스트 볼트
+python3 scripts/vault_tool.py task /path/to/test-vault init '{"writer":"controller","confirm_empty":true,"aliases":{"월 마감":"월마감"}}'
+python3 scripts/vault_tool.py task /path/to/test-vault write '{"action":"issue","actor":"controller","operation_id":"test-001","issued_date":"2026-12-29","title":"ERP 매입대사","keywords":["ERP","월 마감"]}'
+python3 scripts/vault_tool.py task /path/to/test-vault query '{"action":"search","keyword":"월마감","page":1}'
+python3 scripts/vault_tool.py task /path/to/test-vault query '{"action":"get","code":"<반환된 코드>"}'
+python3 scripts/vault_tool.py task /path/to/test-vault write '{"action":"close","actor":"controller","operation_id":"test-002","code":"<코드>","previous_revision":"<조회된 event_id>","close_kind":"DONE","close_reason":"검증 완료"}'
+python3 scripts/vault_tool.py task /path/to/test-vault rollover '{"actor":"controller","date":"2026-12-29","sections":{"T":"업무","P":"개인","D":"일정"}}'
+python3 scripts/vault_tool.py task /path/to/test-vault check
+python3 scripts/vault_tool.py daily /path/to/test-vault
+```
+
+수정은 action=update, code, previous_revision, operation_id, actor, change_reason과 바꿀 title/context/owner/notes/keywords를 전달한다. 검색 action=active에 page를 지정하면 미완료 목록을 조회한다. 색인만 손상되면 승인된 writer가 `task ... rebuild '{"actor":"controller"}'` 실행(원장에 미확정 append가 있으면 중단). 중단된 커밋은 원장/감사 기준을 비교하여 원본을 복원한 후 재검사한다. 잠금이 남았으면 실행 중인 프로세스가 없는지 확인 후 관리자가 해제한다.
+
+### Google Drive 실행 경로
+
+`scripts/gas/VaultTool.gs`는 공유 코어를 포함한 단일 파일이다. 별도 테스트 Apps Script 프로젝트에 복사하고 `SECOND_BRAIN_FOLDER_ID`, 시간대 등 기존 설정을 지정한다. `TASK_REGISTRY_REQUEST` 스크립트 속성에 위 JSON 요청을 넣고 편집기에서 아래 함수를 실행한다. 함수 호출권한이 확인된 에이전트는 같은 요청을 직접 전달할 수 있지만 일반 채팅 커넥터가 GAS 실행을 당연히 지원한다고 가정하지 않는다. 실행 불가 환경에서는 쓰기 제안을 만들고 지정 writer가 처리한다.
+
+| 명령 | GAS |
+|---|---|
+| init | registryInit |
+| write | registryWrite |
+| query | registryQuery |
+| rebuild | registryRebuild |
+| rollover | registryRollover |
+| migration-plan | registryMigrationPlan |
+| migrate (명시적 승인) | registryMigrate |
+| lint/daily | runLint / dailyJob |
+
+Apps Script 실행 창/반환값에서 결과를 확인한다. 사용자 승인 후 별도 daily trigger를 기존 방식으로 등록한다. 형식·읽기·스캔·시간 한도 문제가 생기면 보류되고 자동 복구하지 않는다. 조회/쓰기 기능을 별도 외부 URL로 공개하지 않는다.
+
+### 기존 업무 원장 이관
+
+1. 두 원장과 볼트를 백업한다. 기존 TaskCodes/FinishedTasks 원장은 읽기 전용으로 유지.
+2. 로컬 `task ... migration-plan '{"open":"03_Resources/TaskCodes.md","finished":"03_Resources/FinishedTasks.md"}'` 또는 GAS registryMigrationPlan의 dry-run JSON을 확보한다. 구버전에서 같은 문구의 완료 표시 행이 완료 대장에도 남은 경우는 한 코드로 합치고 두 원문을 보존한다. 실제 중복·상충은 보류한다.
+3. 발급 날짜(연도 없는 구형 코드 포함), 키워드, 완료 이유/시각을 근거로 확인한다. 미상 정보를 만들지 않는다. `records`에 code, issued_date, state, title(필요시), keywords, CLOSED인 경우 close_kind/close_reason/closed_at을 준비한다.
+4. 같은 `source_hashes`, open/finished(로컬), writer, aliases, records, approved:true 요청으로 migrate 또는 registryMigrate를 실행한다. 소스 변경, 동일 코드 충돌, 건수/상태 불일치 시 중단한다. 완료 후 설정에 permanent mode가 들어가고 기존 원장은 보존된다.
+5. 일치 건수·코드와 검색/이월, nightly health를 확인하고 그다음 seed 로더를 갱신한다. 신규 코드와 기존 코드 형식이 혼합될 수 있으며 구형 코드도 원래 그대로 보존한다.
+
+성능 검증: 10만 건 합성 자료에서 120개 월별 원장, 402개 생성 문서, 5개 문서 읽기로 10개 검색 결과(응답 JSON 2,164바이트)를 반환했다. 스크립트에서 읽은 데이터 141,450바이트와 LLM에 공급하는 결과를 구분한다. Mac 로컬 측정이며 Drive API 실행시간/쿼터/실제 모델 토큰 수는 실증 전 미확인. 현재 검사와 변경 계획은 전수 스캔하고 불변 청크는 다시 쓰지 않지만 Drive 운영 규모·장기 시간 예산은 별도 검증한다. 오래된 파생 청크는 정본이 아니고 manifest에서 제외된다. 승인 없는 파일 삭제를 피하기 위해 자동 정리하지 않는다. 매우 큰 월별 원장/설치에서는 Google Docs 문서·실행 한도를 검토해야 한다.
+
+실증 절차는 `LIVE_TEST_TASK_REGISTRY.md`를 참고한다.
+
+완료 업무는 query action=finished로 페이지 조회한다. TaskRegistry 내부 문서는 일반 Vault-Index와 일반 health 문서의 경로 목록에서 제외하고 전용 감사 앵커와 색인이 검사한다.

@@ -1,6 +1,6 @@
 # 🌱 Universal Agent Genesis (`genesis.md`)
 
-**범용 에이전트 부트스트랩 및 자가 진화형 세컨드 브레인 운영 지침서 (v1.4)**
+**범용 에이전트 부트스트랩 및 자가 진화형 세컨드 브레인 운영 지침서 (v1.4 기준 · 영구 TaskCode 코어 개발판)**
 
 본 문서는 단일 파일(`genesis.md`) 투입만으로 구글 드라이브, 클라우드 MCP 연동 스토리지, 또는 로컬 파일시스템에 자가 진화형 세컨드 브레인(Second Brain) 볼트를 구축하고, 어떤 LLM(Gemini, Claude, ChatGPT, Grok, 로컬 LLM)이든 동일한 라우터와 GTD 데일리 워크플로, 그리고 피드백 기반 LLM Wiki를 구동하도록 만드는 범용 최상위 지침서다.
 
@@ -16,7 +16,7 @@
 | **FOLDER_CREATE** (폴더 생성) | `drive:create_file` (folder MIME) | Google Drive MCP `create_folder` | `mkdir -p` |
 | **DOC_READ** (문서 읽기) | `drive:read_file_content` | Google Drive MCP `read_file` | `cat`, `view_file`, `read_file` |
 | **DOC_WRITE** (문서 생성·수정) | `drive:create_file`, `docs_agent:call` | Google Drive MCP `create_file` / `update_file` | `write_to_file`, `edit_file`, `patch` |
-| **TASK_REMIND** (할일·일정 등록) | `calendar:create_event`, `tasks_tool_agent:create_task` | Calendar / Tasks MCP 또는 볼트 내 `TaskCodes` | 로컬 리마인더 CLI 또는 `TaskCodes.md` |
+| **TASK_REMIND** (할일·일정 등록) | `calendar:create_event`, `tasks_tool_agent:create_task` | Calendar / Tasks MCP 또는 볼트 내 `TaskRegistry` | 로컬 리마인더 CLI 또는 TaskRegistry CLI |
 | **CRON_REGISTER** (정기 자동화) | `schedules:create_time_based` | Google Apps Script 트리거 / 웹훅 | OS `crontab -e` 또는 macOS `launchd` (`plist`) |
 
 ## 2. 초기 진입 및 부트스트래핑 프로토콜 (Phase 1 — Vault & Identity Genesis)
@@ -62,8 +62,8 @@
 1. `README` — 볼트 전체 구조 안내, Step 1에서 확립한 사용자·페르소나·관계 헌장, 쓰기 전 4단계 원칙, 프로토콜 인장(Seal) 정의
 2. `Routing-Table` — 최상단 인텐트 디스패처 매핑 테이블(제3장 기본 템플릿 적용)
 3. `Vault-Index` — 전체 폴더별 문서 목록을 담은 마스터 인덱스. **`scripts/`가 생성하는 생성물이며 에이전트는 직접 쓰지 않는다**(제6장). 부트스트랩 시에는 "자동 생성, 직접 수정 금지" 머리말만 둔 빈 문서로 만든다.
-4. `03_Resources/TaskCodes` — GTD 미완료 업무 코드 발급 원장 (`Code | Content | Context | Owner | Notes`. Context는 장소·부서·프로젝트, Owner는 담당자나 요청자. 열 이름은 온보딩에서 바꿔도 된다. 린트는 첫 열의 코드만 읽는다)
-5. `03_Resources/FinishedTasks` — 완료 처리(`✅`)된 업무 코드의 영구 아카이브 대장
+4. `03_Resources/TaskRegistry` — registryInit / task init으로 초기화한다. 기존 원장이 있다면 승인된 이관 필요. 에이전트가 직접 파일을 만들지 않는다.
+5. `TaskRegistry/ActiveTasks` 및 키워드 검색 목록 — 스크립트 생성물, 직접 수정 금지.
 6. `03_Resources/업무-규칙/절차-학습` — 에이전트가 학습한 업무 절차(`## 트리거` 블록)를 누적하는 단일 정본 파일
 7. `03_Resources/업무-규칙/실패-회피-원장` — 오류 원인, 사용자 교정 사항, 재발 방지 제약 조건을 기록하는 원장
 
@@ -84,8 +84,8 @@
 | 인텐트 카테고리 | 트리거 키워드 | 최우선 참조 문서 (Primary Vault Context) | 실행 도구 (Execution Tool) | 핵심 실행 규칙 및 제약 조건 | 인장 |
 | --- | --- | --- | --- | --- | --- |
 | **라우터 / 기본 진입** | 모든 볼트 조회·기록 요청 | `README`, `Routing-Table` | `DOC_READ` | 작업 전 라우터 필독, 기존 기록과 사용자 전제 불일치 시 팩트체크 먼저 수행 | 🧭 |
-| **데일리 노트 / GTD** | 오늘 업무, 데일리 노트, 할일 추가, 완료 처리, 미완료 | `Daily/YYYY/MM/YYYY-MM-DD`, `03_Resources/TaskCodes` | `DOC_READ`, `DOC_WRITE` | 요일 없는 `YYYY-MM-DD` 단일 경로 엄수, 신규 업무 시 `TaskCodes`에 고유 코드 동시 발급 | 🪶 |
-| **외부 일정 / 리마인더** | 일정 잡아줘, 몇 시에 알려줘, 챙겨줘, 캘린더 | `Daily/YYYY/MM/YYYY-MM-DD`, `03_Resources/TaskCodes` | `TASK_REMIND` (Calendar / Tasks) | 현장·미팅 시간 블록은 캘린더에, 개인 푸시 알림은 Tasks에 분기 등록 | 🛰️ |
+| **데일리 노트 / GTD** | 오늘 업무, 데일리 노트, 할일 추가, 완료 처리, 미완료 | `Daily/YYYY/MM/YYYY-MM-DD`, `03_Resources/TaskRegistry` | `DOC_READ`, `DOC_WRITE` | 요일 없는 `YYYY-MM-DD` 단일 경로 엄수, 신규 업무 시 지정 writer를 통해 TaskRegistry 코드 발급 | 🪶 |
+| **외부 일정 / 리마인더** | 일정 잡아줘, 몇 시에 알려줘, 챙겨줘, 캘린더 | `Daily/YYYY/MM/YYYY-MM-DD`, `03_Resources/TaskRegistry` | `TASK_REMIND` (Calendar / Tasks) | 현장·미팅 시간 블록은 캘린더에, 개인 푸시 알림은 Tasks에 분기 등록 | 🛰️ |
 | **인물 / 조직 조회·기록** | 담당자, 연락처, 누구, 인물 추가 | `03_Resources/인물-DB/인물-인덱스`, `인물/[이름]` | `VAULT_SCAN`, `DOC_READ`, `DOC_WRITE` | 파일명과 제목은 순수 이름 사용, 생성 후 `인물-인덱스` 즉시 갱신 | 🚪 |
 | **절차 확인 / 업무 실행** | 어떻게 해, 양식 작성, 정기 업무, 도메인 작업 | `03_Resources/업무-규칙/절차-학습`, `실패-회피-원장` | `DOC_READ` 후 지정 도구 체인 실행 | `절차-학습`의 `## 트리거` 매칭 절차를 그대로 주입해 실행, 미등록 절차는 질문 후 기록 | ⚙️ |
 | **도메인 지식 / LLM Wiki** | 개념 정리, 조직·대상 정보, 노하우 기록, 위키 업데이트 | `02_Areas/키워드-인덱스`, `03_Resources/도메인-지식/` | `VAULT_SCAN`, `DOC_READ`, `DOC_WRITE` | 쓰기 전 중복 파일 검색 필수, `[[위키링크]]` 연결 및 폴더 인덱스 동시 갱신(루트 `Vault-Index`는 손대지 않음) | 🖊️ |
@@ -100,7 +100,7 @@
 2. **Anti-Sycophancy (긍정 편향 배제 및 팩트체크)** — 사용자의 지시(수량, 날짜, 규격, 기존 상태 등)가 볼트 내 기존 기록과 충돌하면 무조건 동조하여 덮어쓰지 않고, 기존 기록과의 차이를 먼저 명확히 짚어 확인을 받는다.
 3. **No Silent Deletion (무삭제 보존)** — 볼트 내 문서 삭제, 표 행 삭제, 전체 덮어쓰기는 사용자의 명시적 승인 없이 수행하지 않는다.
 4. **Progressive Disclosure & Observation Masking (어텐션 예산 및 관찰 마스킹)** — 컨텍스트 윈도우를 유한한 어텐션 예산으로 취급해 인덱스 요약과 하단 `## Annotations`를 먼저 확인한 뒤 필요한 구간만 핀포인트로 로드한다. 대용량 툴 출력은 즉시 ID·수치·3줄 요약만 추출해 마스킹함으로써 컴팩션을 방지한다.
-5. **Evaluator-Optimizer Verification Loop (생성-검증 루프)** — 다중 문서 갱신이나 정량 합산 직후 원장(`TaskCodes`, `Daily`)과 산출물 간의 수치·링크·포맷 정합성을 재검증한 뒤 최종 응답을 반환한다. 스크립트를 실행할 수 있는 환경이면 `lint`를 돌려 그 결과로 검증하고, 실행할 수 없으면 답변에 "스크립트 미검증"이라고 밝힌다. 스스로 확인했다고만 쓰지 않는다.
+5. **Evaluator-Optimizer Verification Loop (생성-검증 루프)** — 다중 문서 갱신이나 정량 합산 직후 원장(`TaskRegistry`, `Daily`)과 산출물 간의 수치·링크·포맷 정합성을 재검증한 뒤 최종 응답을 반환한다. 스크립트를 실행할 수 있는 환경이면 `lint`를 돌려 그 결과로 검증하고, 실행할 수 없으면 답변에 "스크립트 미검증"이라고 밝힌다. 스스로 확인했다고만 쓰지 않는다.
 6. **Seal (라우팅 표시)** — 적용한 프로토콜의 인장(`🧭, 🪶, 🛰️, 🚪, 🔭, ⚙️, 🖊️, 🗂️, 📌, 🏗️`)을 답변 맨 끝에 붙여 어느 프로토콜로 라우팅했는지 표시한다. **인장은 문서를 읽었다는 증거가 아니다.** 준수 여부는 제6장 린트와 `tests/scenarios.md`로 확인한다.
 
 ### 3.3 쓰기 금기 (v1.0 5대 금기 복원)
@@ -113,23 +113,20 @@ v1.1에서 빠졌던 금기를 되살린다. 3.2-3 무삭제 보존, 5.3-1 중�
 
 ## 4. 데일리 노트 & GTD 실행 엔진 및 아침 크론잡 (Phase 3 — Daily Note & Morning Cron)
 
-### 4.1 GTD 데일리 노트 표준 규격
+### 4.1 GTD 데일리 노트 표준 규격 (영구 원장 모드)
 
-1. **단일 경로 원칙** — 파일 경로와 이름은 볼트가 정한 하나의 형식을 따른다. 기본은 `Daily/YYYY/MM/YYYY-MM-DD`이고, 기존 볼트는 6.7의 `daily_layout`(`YYYY/MM`, `YYYY-MM`, `flat`)으로 정한다. 날짜와 폴더가 맞아야 하며(11월 노트를 10월 폴더에 두지 않는다), 파일명에 요일을 붙이거나 사본을 만들지 않는다.
-2. **고유 TaskCode 체계** — 모든 개별 실행 항목에는 추적 가능한 고유 코드와 상태 태그를 부여한다.
-   - **기본 형식:** `[Type 1자]-[YYYYMMDD]-[영숫자 3자]`. 예: `T-20261221-a7Q`. 연도까지 들어가 해가 바뀌어도 같은 코드가 다시 나오지 않는다(같은 날 중복은 발급 전 확인).
-   - **다른 형식 쓰기:** 기존 볼트가 다른 코드 체계를 쓰고 있으면 `schemas/taskcode.json`의 `profiles`에서 고르거나 새 프로필을 추가하고, 볼트 루트의 `genesis.config.json`에 `{"taskcode_profile": "프로필 이름"}`을 적는다. 린트는 그 프로필로 검사한다. 예시 프로필은 `examples/`에 있다.
-   - **타입:** 기본은 `T`(일반 업무), `P`(개인 업무), `D`(예정·마감). 나머지 타입과 상태 태그(예: `#진행중`, `#대기`)는 온보딩 Step 1에서 확정한 업무 카테고리로 정한다.
-   - **기계 검사 규격:** `schemas/taskcode.json`. 발급 전 `TaskCodes`와 `FinishedTasks` 전체에서 중복을 확인한다(린트도 검사한다).
-   - 데일리 노트에 할일이 추가되면 `03_Resources/TaskCodes` 원장에도 동일 코드가 등록되고, 완료(`✅`)되면 `03_Resources/FinishedTasks`로 이관한다.
-3. **표준 섹션 템플릿** — 온보딩 시 확정한 사용자의 고정 GTD 섹션만 일관되게 유지하며, 임의로 섹션을 늘리거나 '이월업무' 같은 중복 상위 구분을 두지 않는다.
+1. **단일 경로 원칙:** 기존 볼트의 daily_layout을 유지한다. 기본은 `Daily/YYYY/MM/YYYY-MM-DD`. 날짜·폴더 일치, 요일·사본 금지.
+2. **TaskCode 영구 원장:** 신규 코드는 `[Type 1자]-[YYYYMMDD]-[영숫자 3자]` (예: T-20261229-a7Q). 실제 날짜·중복 검사 후 지정 writer가 스크립트로 발급한다. 발급일과 코드를 변경·삭제·재사용하지 않는다. 각 월별 정본은 `TaskRegistry/YYYY/YYYY-MM`에 추가 전용 이벤트를 기록한다. 기존 연도 없는 코드는 근거 확인 후 발급월을 매핑하고 원래 코드를 보존한다.
+3. **상태:** OPEN(미완료) 또는 CLOSED(완료) 두 가지뿐이다. CLOSED는 정상 완료(DONE), 폐기(DISCARDED), 삭제 요청(REMOVED_FROM_WORK), 진행 불가(BLOCKED)를 모두 포함한다. 종료 구분·구체적 이유·시각·처리 주체가 필수다. 실행 목록에서 삭제해도 코드와 기록은 남긴다. 완료된 업무를 다시 수행하면 연관 신규 업무를 발급한다. 변경은 이전 revision과 이유를 포함하는 새 이벤트로 남긴다.
+4. **핵심 키워드:** 업무 발급 시 제목 원문과 별개로 핵심 키워드(1~20개)를 저장하고, 명시적 별칭·정규화로 조회한다. 변경 이력을 보존한다. 정확 코드 조회는 발급월 원장으로, 키워드 조회는 스크립트 생성 색인으로 반복 검색한다. 한 페이지 최대 10건. 전체 원장·색인·과거 데일리 노트를 컨텍스트에 넣지 않는다.
+5. **검증 가능한 쓰기:** `operation_id` 고유값과 최신 revision을 지정한다. 재시도 시 기존 결과를 검증하며 중복 발급하지 않는다. 스크립트 실행권한이 없다면 담당 writer에 제안하고 '미반영/미검증'임을 표시한다. 편의상 직접 문서를 수정하거나 임의로 코드를 붙이지 않는다. `Registry-Header`, `Registry-Audit`, `Registry-Status` 누락·불일치·RUNNING·읽기 실패는 보류한다.
+6. **상태 전환:** 기존 v1.4 TaskCodes/FinishedTasks는 승인된 dry-run 이관이 끝나기 전까지 기존 프로토콜을 따른다. permanent 모드 활성화 뒤에는 두 원장을 더 이상 변경하지 않는다. 기존 원장을 보관한다. 자세한 CLI/GAS·이관 절차는 `OPERATIONS.md` 참조.
 
-### 4.2 매일 아침 데일리 노트 자동 생성 (Morning Rollover) 알고리즘
+### 4.2 매일 아침 데일리 노트 자동 생성 (Morning Rollover)
 
-1. `Daily/` 폴더에서 직전 영업일의 데일리 노트와 `03_Resources/TaskCodes` 원장을 읽는다 (`TaskCodes`를 진실의 원천 앵커로 삼는다).
-2. 완료되지 않은 모든 항목을 누락 없이 추출한다.
-3. 오늘 날짜(`YYYY-MM-DD`)의 신규 데일리 노트를 생성하고, 추출한 미완료 항목을 각 표준 섹션에 배치한다.
-4. 사용자에게 링크와 핵심 브리핑을 전달한다. `Vault-Index` 반영은 제6장 인덱스 생성 잡이 처리하므로 에이전트는 하지 않는다.
+1. permanent 모드에서는 지정 writer가 `registryRollover` 또는 `task ... rollover`에 오늘 날짜와 온보딩에서 확정한 유형별 표준 섹션을 전달한다. 모든 OPEN 코드를 결정론적으로 이월한다. CLOSED는 제외한다.
+2. 오늘 Daily가 이미 있으면 덮어쓰지 않는다. 누락 건수/후보를 검토하여 승인된 담당자가 필요한 항목을 보완한다.
+3. 모델에는 요약·페이지 결과만 전달하고, 전체 목록은 생성된 Daily에서 필요할 때 읽는다. Vault-Index 및 TaskSearch는 스크립트 생성물이다. 스케줄러 실행권한이 없으면 안내·제안만 하고 자동화되었다고 주장하지 않는다.
 
 ## 5. 피드백 루프 기반 절차-학습 & LLM Wiki 구축 (Phase 4 — RLM & LLM Wiki)
 
@@ -200,7 +197,7 @@ v1.1에서 빠졌던 금기를 되살린다. 3.2-3 무삭제 보존, 5.3-1 중�
 | `FOLDER_INDEX_MISSING` | 하위 폴더 인덱스(`*-Index`, `*인덱스`, 예: `00_Inbox/읽을거리/읽을거리-Index`)가 있는 폴더에서 인덱스에 이름이 없는 문서 (5.3-4) | 오류 |
 | `DAILY_PATH` | `Daily/YYYY/MM/YYYY-MM-DD` 규칙 위반 (4.1-1) | 오류 |
 | `TASKCODE_FORMAT` | `schemas/taskcode.json` 형식에 맞지 않는 코드 (4.1-2) | 오류 |
-| `TASKCODE_DUP` | `TaskCodes`·`FinishedTasks`에 같은 코드가 두 번 이상 | 오류 |
+| `TASKCODE_DUP` | 동일 코드가 중복 발급됨(구버전의 정상 완료 이관 표시는 예외) | 오류 |
 | `TASKCODE_UNREGISTERED` | 데일리 노트에는 있는데 원장에 없는 코드 | 오류 |
 | `ROLLOVER_MISSING` | 원장의 미완료 코드가 최신 데일리 노트에 없음 (4.2-2) | 경고 |
 | `PROCEDURE_FIELDS` | `절차-학습`의 `## 트리거` 블록에 `schemas/procedure-block.json` 필수 필드 누락 (5.1) | 오류 |
@@ -214,6 +211,8 @@ v1.1에서 빠졌던 금기를 되살린다. 3.2-3 무삭제 보존, 5.3-1 중�
 
 구글 드라이브 볼트에서는 `VaultTool.gs`의 `runLint()`가 같은 항목을 검사해 메일(또는 텔레그램)로 보고한다. 두 스크립트의 결과가 같은지는 `tests/`의 동등성 테스트가 확인한다. Apps Script의 실행 시간 한도(약 6분) 안에 문서 본문을 다 읽지 못하면 원장·라우팅·절차·폴더 인덱스를 먼저 검사하고 `PARTIAL` 경고를 남긴다. 개별 읽기 실패도 `READ_INCOMPLETE`로 명시하고, 관계 검사를 추측하지 않는다.
 
+영구 원장 모드에는 TASK_CORE_MISSING, TASK_HISTORY_LOST, TASK_AUDIT_PENDING, TASK_INDEX_STALE, TASK_STATUS, TASK_CONFIG, TASK_FIELDS, TASK_CONFLICT, TASK_STATE 검사를 추가한다. 다음 날 재검사해도 소실된 과거 기록은 정상으로 판정되지 않는다. 볼트 전체와 감사 기준을 함께 되돌리는 경우를 막으려면 저장소 권한·별도 백업·버전 기록이 필요하다. 자세한 내용은 OPERATIONS.md 참조.
+
 ### 6.3 쓰기 담당 (Single Writer)
 
 여러 에이전트가 같은 볼트를 쓰면 드라이브에서는 나중에 쓴 쪽이 앞의 변경을 덮어쓴다. 그래서 코어 문서마다 쓰는 주체를 하나로 정한다. 온보딩 Step 1에서 지휘 에이전트를 하나 정하고, `README`의 관계 헌장에 아래 표를 채워 둔다.
@@ -222,7 +221,7 @@ v1.1에서 빠졌던 금기를 되살린다. 3.2-3 무삭제 보존, 5.3-1 중�
 | --- | --- | --- |
 | `Vault-Index` | 스크립트 | 쓰기 금지 |
 | `Routing-Table`, `절차-학습` | 지휘 에이전트 (사용자 승인 후, 5.2) | `proposals/`에 제안 |
-| `TaskCodes`, `FinishedTasks`, `Daily/` | 지휘 에이전트 | `00_Inbox/_agent-log/[에이전트명]`에 덧붙이기 |
+| `TaskRegistry`, `Daily/` | 지정 writer + 검증 스크립트(정본 직접 편집 금지) | `00_Inbox/_agent-log/[에이전트명]`에 덧붙이기 |
 | `실패-회피-원장`, 문서 하단 `## Annotations` | 누구나 | 덧붙이기만, 기존 줄 수정 금지 |
 | 그 밖의 문서 | 해당 폴더 인덱스를 관리하는 에이전트 | 덧붙이기만 |
 
