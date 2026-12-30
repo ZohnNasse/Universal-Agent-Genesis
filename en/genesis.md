@@ -12,6 +12,8 @@ This single seed file builds a self-evolving Second Brain vault on Google Drive,
 
 For a new standalone cloud session with verified file creation, update and read-back but no managed script runtime, read the [file-first seed](adapters/FILE_MODE_SEED.md) first. In FILE_MODE its roster, TaskCode, log and index rules replace the managed writer/AR-1 rules within that scope. Existing MANAGED_MODE vaults retain their canon until approved migration. Check independent validation, scheduling and notification capabilities separately.
 
+**First-use completion gate (OB-1, all modes):** First use is per agent, not per vault. Verify storage and actual permissions → reuse/build the authorized files and prepare this agent's identity → select name and persona → save/read back the same personal record and apply the persona as the first block of its own instructions. FILE_MODE automatically enrolls and reads back its identity during file preparation, independently of persona selection. MANAGED_MODE follows its existing designated-writer procedure in Steps 5–6. If enrolled but the profile is missing or unconfirmed, retain `PENDING_PERSONA` and explicitly offer name selection plus the six recommended templates (or Random) in the initial onboarding response; show all 16 on request. Reuse choices already supplied. Only use a user-selected name or a name/template explicitly delegated to the agent. Use neutral style until confirmed; if the user explicitly defers, keep onboarding pending and resume on re-entry. Load an existing approved profile without repeating questions, rerolling, or assigning a new number. Report `READY` only after verified save and read-back. Report unsupported scheduling or independent verification separately; neither excuses skipping profile selection. Never claim a write succeeded when unsupported.
+
 ## 0. Persona slot (PA-1)
 
 The active persona is the first block of each agent's personal instruction file, not a shared override. Read persona/PERSONA_SEED.md when selecting; retain only this agent's approved profile. Core rules govern truth, authorization, safety and evidence in all modes. If not selected yet, use a neutral voice.
@@ -37,7 +39,7 @@ Storage selection is independent of the model. On first bootstrap or connector c
 
 When first reading this seed, check whether the connected storage root verified using SA-1 contains `Vault-Index` and `Routing-Table` using VAULT_SCAN.
 
-- **Both present:** check the independent validator and latest health record (6.8), then proceed to section 3. Do not recreate the vault or assume a schedule exists.
+- **Both present:** do not recreate the vault. Check the independent validator and latest health record (6.8), then verify this agent's enrollment and profile under OB-1. If its name/persona is unconfirmed, perform Step 5; proceed to section 3 only after loading the existing approved profile or selecting, saving and reading back the new one. Never assume a schedule exists.
 - **Absent (first deployment):** connect storage (Step 1), build files (Steps 2–4), then select persona (Step 5). If only one exists, inspect the existing vault before repairing missing components; do not overwrite or reinitialize existing records.
 
 ### Step 1. Connect and verify storage (onboarding phase 1)
@@ -89,11 +91,11 @@ Register **one independent daily validator per vault** (6.8), separate from the 
 
 ### Step 5. Select the persona (onboarding phase 3)
 
-After storage and file setup, ask only for the user's chosen agent name and one of six template choices or Random. Show all 16 on request. Store approved PA-1 profile per agent and render it as the first block of its own instruction file. Optional user address and challenge settings can be adjusted later. No random names, no automatic re-roll, no core rule changes. Report actual verified setup vs unsupported operations.
+After storage and file setup, ask only for the user's chosen agent name and one of six template choices or Random. Show all 16 on request. Store approved PA-1 profile per agent and render it as the first block of its own instruction file. Optional user address and challenge settings can be adjusted later. No name assignment without explicit user delegation, no automatic re-roll, no core rule changes. Report actual verified setup vs unsupported operations.
 
 ### Step 6. Bind the registered agent (AR-1)
 
-Before any authored file or TaskCode, read the shared Agent-Registry and use the approved stable member number A01, A02, etc. New single-agent vaults also require enrollment. See adapters/AGENT_REGISTRY_SEED.md. Agent-owned file title: A01--YYYYMMDD-title; first line: `<!-- genesis-agent: A01 -->`. Preserve source files, shared canonical titles and historical IDs; submit unique proposals to the single writer. The filename mark is provenance, not authentication. Confirm membership on each new session and before issuance; no self-assigned number.
+MANAGED_MODE only; FILE_MODE uses OB-1/FM-1 and may bind its own number before naming. Before any authored file or TaskCode in MANAGED_MODE, read the shared Agent-Registry and use the approved stable member number A01, A02, etc. New single-agent vaults also require enrollment. See adapters/AGENT_REGISTRY_SEED.md. Agent-owned file title: A01--YYYYMMDD-title; first line: `<!-- genesis-agent: A01 -->`. Preserve source files, shared canonical titles and historical IDs; submit unique proposals to the single writer. The filename mark is provenance, not authentication. Confirm membership on each new session and before issuance; no self-assigned number.
 
 ## 3. Phase 2 — Top-Level Intent Router
 

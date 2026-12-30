@@ -46,3 +46,10 @@ Record pass/fail/partial, model, date, resulting path, and actual lint code. Com
 ## FP-1 live scenarios
 - Detect a future result and plan only within delegated scope. Without real scheduler receipt remain pending.
 - Verify one-off/recurring/event delivery, unchanged silence, duplicate prevention, quiet-hours, permission withdrawal, actual cancellation, recovery and cross-session plan retrieval.
+
+## OB-1 live first-use acceptance (separate verification)
+
+- New agent enters existing vault: retain the chosen vault, verify own enrollment, explicitly display name and six template/Random choices in the initial response. FAIL if only offered after the user asks.
+- Re-enter after partial onboarding: reuse the same ID, number and file, request only missing choices, never report READY while pending.
+- Re-enter after profile confirmation: verify the same updated file, chosen name/profile and first instruction block; no repeated prompt or new file.
+- Unsupported scheduling stays separately UNSUPPORTED; proceed with profile selection. Keep approved profiles. FM-1 enrollment and profile setup do not depend on another agent being online.
